@@ -222,7 +222,8 @@
     "send_symbol": "{{symbol}}を送信",
     "show_receive_qr": "{{symbol}}受取用QRコードを表示",
     "scan_receive": "スキャンして受け取る",
-    "download": "ダウンロード"
+    "download": "ダウンロード",
+    "history_unavailable": "取引履歴を読み込めませんでした。「更新」を選択してもう一度お試しください。"
   },
   "send": {
     "to": "宛先",

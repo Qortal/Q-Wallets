@@ -221,7 +221,8 @@
     "send_symbol": "Enviar {{symbol}}",
     "show_receive_qr": "Mostrar código QR para recibir {{symbol}}",
     "scan_receive": "Escanear para recibir",
-    "download": "Descargar"
+    "download": "Descargar",
+    "history_unavailable": "No se pudo cargar el historial de transacciones. Pulsa Actualizar para volver a intentarlo."
   },
   "send": {
     "to": "Para",

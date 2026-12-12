@@ -32,6 +32,7 @@ const initialData = () => ({
   servers: [] as LightwalletServer[],
   transactions: [] as WalletExternalTransactionRow[],
   isTransactionsLoading: true,
+  historyUnavailable: false,
 });
 
 /** Stop waiting locally: the host bridge cannot cancel an in-flight Core call. */
@@ -219,10 +220,12 @@ export const useArrrWalletData = (enabled: boolean, account: string | null) => {
           latestTransactions = [...response].sort(
             (a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0)
           );
-          update({ transactions: latestTransactions });
+          update({
+            transactions: latestTransactions,
+            historyUnavailable: false,
+          });
           return latestTransactions;
         } catch (error) {
-          // Keep the usable history visible during a failed quiet refresh.
           log('ERROR GET ARRR TRANSACTIONS', error);
           return null;
         } finally {
@@ -260,7 +263,10 @@ export const useArrrWalletData = (enabled: boolean, account: string | null) => {
       }
     };
     const refreshTransactions = async (): Promise<void> => {
-      await loadTransactions(false);
+      // A manual refresh can share an in-flight recipient lookup. Report
+      // failure to the caller even when the shared read started quietly.
+      const rows = await loadTransactions(false);
+      if (rows === null) update({ historyUnavailable: true });
       // This loop owns its own timer, not the refresh promise. A manual refresh
       // must finish even when a recipient cannot ever be recovered.
       void recoverRecipients();

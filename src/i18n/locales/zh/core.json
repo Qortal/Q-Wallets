@@ -222,7 +222,8 @@
     "send_symbol": "发送{{symbol}}",
     "show_receive_qr": "显示{{symbol}}收款二维码",
     "scan_receive": "扫描以收款",
-    "download": "下载"
+    "download": "下载",
+    "history_unavailable": "无法加载交易记录。请选择“刷新”重试。"
   },
   "send": {
     "to": "收款人",

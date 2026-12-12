@@ -221,7 +221,8 @@
     "send_symbol": "{{symbol}} senden",
     "show_receive_qr": "QR-Code zum Empfang von {{symbol}} anzeigen",
     "scan_receive": "Zum Empfangen scannen",
-    "download": "Herunterladen"
+    "download": "Herunterladen",
+    "history_unavailable": "Der Transaktionsverlauf konnte nicht geladen werden. Wähle „Aktualisieren“, um es erneut zu versuchen."
   },
   "send": {
     "to": "An",

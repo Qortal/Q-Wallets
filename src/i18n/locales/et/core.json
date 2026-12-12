@@ -221,7 +221,8 @@
     "send_symbol": "Saada {{symbol}}",
     "show_receive_qr": "Näita {{symbol}} vastuvõtmise QR-koodi",
     "scan_receive": "Vastuvõtmiseks skanni",
-    "download": "Laadi alla"
+    "download": "Laadi alla",
+    "history_unavailable": "Tehingute ajaloo laadimine ebaõnnestus. Uuesti proovimiseks vali „Värskenda“."
   },
   "send": {
     "to": "Saaja",

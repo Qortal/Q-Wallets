@@ -2,6 +2,12 @@
 
 All notable changes to Q-Wallets will be documented in this file.
 
+## [1.4.0-xmr.6] - 2026-12-12
+
+### Fixed
+
+- Show a warning when ARRR transaction history fails to load. Refresh retries the request and keeps the last successful rows visible if the retry fails.
+
 ## [1.4.0-xmr.5] - 2026-11-20
 
 ### Fixed

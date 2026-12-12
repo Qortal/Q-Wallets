@@ -221,7 +221,8 @@
     "send_symbol": "إرسال {{symbol}}",
     "show_receive_qr": "عرض رمز QR لاستلام {{symbol}}",
     "scan_receive": "امسح الرمز للاستلام",
-    "download": "تنزيل"
+    "download": "تنزيل",
+    "history_unavailable": "تعذّر تحميل سجل المعاملات. اختر «تحديث» للمحاولة مرة أخرى."
   },
   "send": {
     "to": "إلى",

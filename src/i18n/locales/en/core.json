@@ -221,7 +221,8 @@
     "send_symbol": "Send {{symbol}}",
     "show_receive_qr": "Show {{symbol}} receive QR code",
     "scan_receive": "Scan to receive",
-    "download": "Download"
+    "download": "Download",
+    "history_unavailable": "Couldn’t load transaction history. Select Refresh to try again."
   },
   "send": {
     "to": "To",
