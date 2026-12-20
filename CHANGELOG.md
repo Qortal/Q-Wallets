@@ -2,85 +2,17 @@
 
 All notable changes to Q-Wallets will be documented in this file.
 
-## [1.4.0-xmr.6] - 2026-12-12
-
-### Fixed
-
-- Show a warning when ARRR transaction history fails to load. Refresh retries the request and keeps the last successful rows visible if the retry fails.
-
-## [1.4.0-xmr.5] - 2026-11-20
-
-### Fixed
-
-- Restore the XMR wallet's shared two-column layout and transparent summary. An unquoted inline SVG URL caused browsers to discard the remaining layout styles.
-- Keep synchronization, restore controls and daemon information in the sidebar beside the summary and transactions, matching the other coin pages. Receive QR and the address book retain their shared placements.
-- Show total and locked XMR beside the main available balance. After sending, change can be locked while the total remains nonzero. The existing ten-second status refresh updates these figures automatically as funds unlock.
-- Place transaction hashes next to sent/received amounts and use compact columns and row typography, preserving exact amounts, full hash copying, confirmations, timestamps and pagination.
-
-### Changed
-
-- Replace the large XMR illustration with a generated transparent copper coin render, including a raised Monero emblem, engraved face and ridged edge, to match the other wallet coins.
-- Retain all xmr.4 Send Max fixes. This interface update needs no additional Hub, Core or native wallet changes; ARRR's xmr.4 spendable-balance feature still requires its matching updated Hub.
-
-## [1.4.0-xmr.4] - 2026-11-20
-
-### Fixed
-
-- BTC, LTC, DOGE, DGB and RVN now submit an actual Max request to Hub. Hub plans the payment from confirmed spendable inputs and shows the final amount and fee for approval. The Q-App's fixed-size preview no longer determines the amount or blocks a valid Max request.
-- ARRR uses the verified spendable balance for Max rather than including pending or locked notes. Requires the matching updated Hub; its existing Core API and native wallet already provide this balance.
-- QORT waits for a valid network payment fee, refreshes it while sending and checks the current amount again before handoff. Failed fee reads cannot enable a guessed-fee Max payment.
-- Discard stale fee responses after changing coin or publisher, reject invalid rates and refresh publisher fees while the dialog is open.
-- Subtract balance and fee strings in atomic units. Round excess balance precision down, fees up and avoid rounding a large legacy numeric amount above the spendable boundary. Keep existing safety reserves.
-
-### Changed
-
-- Label Bitcoin-family Max amounts as estimates and explain that Hub calculates the final payment before approval. Manual amount edits leave Max mode.
-- Keep XMR's exact 12-decimal Max based on unlocked funds with the full fee limit reserved. Unused fee reserve can remain after payment; this is not an unrestricted sweep.
-- Retain the XMR sending and shared-interface updates from xmr.3. Translate new Max/fee guidance in all 11 languages.
-
-### Tests
-
-- Cover Max and manual handoff across all eight wallets, small balances that outgrow the old fee estimate, locked ARRR funds, unavailable/refreshed QORT fees, stale publisher replies and large decimal boundaries. Matching Hub tests exercise 40-input Max planning across all five Bitcoin-family coins without broadcasting.
-
-## [1.4.0-xmr.3] - 2026-11-20
-
-### Fixed
-
-- Accept fractional XMR payment and fee inputs such as `.05` and normalize them to exact decimal strings before asking Hub to send. Reject excess decimal places without rounding.
-- Identify invalid recipient, amount, fee limit and insufficient unlocked funds beside the affected field. Keep Hub errors inside the send dialog and retain the draft after a failed or declined payment.
-- Show unlocked XMR as the available balance, with total balance and scan information retained below.
-
-### Changed
-
-- Use the other wallets' shared transfer dialog, Monero logo and Send button. Hub still verifies the full address and requests approval before signing.
-- Add exact Send Max with the full maximum fee reserved from unlocked funds. Max follows fee and balance changes until the amount is edited manually.
-- Add XMR contacts to the shared address book, including search, favorites, editing, selection and account isolation. Include XMR in encrypted address-book startup reads; publishing remains an explicit user action.
-- Use the shared wallet cards and a paginated transaction list with direction, exact amounts/fees, confirmations, dates and copyable hashes. Retain receive QR, faucet copying, synchronization and pending-payment safeguards.
-- Translate new validation and history labels in all 11 languages. This is a Q-Wallets-TESTING update and does not enable QORT/XMR cross-chain trades.
-
-### Tests
-
-- Reproduce the reported `.05` rejection on the previous source; cover canonical Hub handoff, exact maximum amounts, field errors, declined approval, contacts/account isolation and transaction pagination/copying.
-
-## [1.4.0-xmr.2] - 2026-11-18
-
-### Changed
-
-- Use the shared wallet layout for XMR, including an orange Monero coin image, balance summary, Send dialog, transaction card and the standard Receive QR panel with an enlarged QR dialog.
-- Replace the blocked external faucet link with a copy-link button, clipboard confirmation and a selectable URL with manual-paste guidance. Show a clear error if clipboard access fails.
-- Translate the new clipboard feedback and shared wallet labels in all 11 languages. Preserve XMR amount precision, stagenet restrictions, synchronization checks and pending-payment recovery.
-
-### Tests
-
-- Cover faucet copying and clipboard failure, shared XMR branding/receive controls and the QR dialog, alongside existing payment and account-change guards.
-
-## [1.4.0-xmr.1] - 2026-11-18
+## [1.4.0] - 2026-12-19
 
 ### Added
 
-- Add a desktop Hub-backed Monero wallet with receive QR, local scan progress, total/unlocked balances, recent history and approved stagenet payments.
-- Preserve 12-decimal XMR amounts as strings, block duplicate/uncertain payments and support rebroadcast of the same pending transaction.
-- Add the Q-Wallets-TESTING build identity and translated XMR interface in all 11 languages. Requires the matching XMR Hub/Core builds; QORT/XMR trades and XMR mainnet spending are not enabled.
+- Open Monero stagenet in the XMR wallet using a compatible Hub and Core. The wallet displays a receive QR code, offers a faucet link and shows available, locked and total balances. XMR sends use unlocked funds and reserve the selected fee limit.
+- Save XMR contacts in the address book and review transaction amounts, fees and confirmations in wallet history.
+
+### Fixed
+
+- Send Max asks Hub to calculate the final spendable amount for BTC, LTC, DOGE, DGB and RVN. ARRR uses its spendable balance. QORT refreshes the network fee before handing off a payment.
+- Keep the last successful ARRR transaction history visible when a refresh fails, and show a warning so you can retry.
 
 ## [1.3.11] - 2026-11-16
 
@@ -90,7 +22,7 @@ All notable changes to Q-Wallets will be documented in this file.
 - Treat returned error objects and missing or malformed transaction IDs as failures instead of reporting success. Close the submitting dialog consistently; payment submission is never retried automatically.
 - Redact extended private keys from displayed wallet errors.
 
-### Tests
+### Verification
 
 - Cover rejected and returned host errors across all five wallets, retained payment drafts, malformed send acknowledgements, transaction ID formats and error redaction.
 
@@ -102,7 +34,7 @@ All notable changes to Q-Wallets will be documented in this file.
 - Preserve usable history after failed follow-up requests and let manual refresh finish independently of background recipient recovery. Private incoming senders do not trigger recipient polling; only unresolved outputs do.
 - Full progress also requires Core's recipient scheduling fix so failed or slow lookups cannot starve older transactions. Recoverable outgoing recipients can be filled in; shielded incoming sender identities are not exposed by this mechanism.
 
-### Tests
+### Verification
 
 - Cover delayed recovery beyond the first follow-up, transient failures, capped polling and cleanup, private senders, and manual refresh during recovery.
 
@@ -115,7 +47,7 @@ All notable changes to Q-Wallets will be documented in this file.
 - Preserve the existing transaction-history retry and recipient enrichment, and cancel their pending follow-ups when the wallet session ends. Payment submission is never retried automatically.
 - Translate the ARRR connection card, Retry action and empty transaction message using all supported languages.
 
-### Tests
+### Verification
 
 - Added component regressions for rejected, malformed, busy and stalled startup requests; late responses; initial data failures; account changes; Retry; gateway handling; and timer cleanup under React Strict Mode.
 
@@ -129,7 +61,7 @@ All notable changes to Q-Wallets will be documented in this file.
 - DGB and RVN fee slider changes preserve the amount selection, allowing Max to recalculate and keeping manually entered amounts intact.
 - Retry transient ARRR transaction-history requests once, and refresh incomplete recipient details after displaying the available history. Payment submission is not retried.
 
-### Tests
+### Verification
 
 - Added coverage for fee units, low and custom rates, Send Max updates and manual amount overrides.
 - Added wallet-level checks for amount and fee submission across all seven wallets, balance refreshes and send-dialog resets.
@@ -193,10 +125,10 @@ All notable changes to Q-Wallets will be documented in this file.
 
 - All coin send pages (ARRR, BTC, DGB, DOGE, LTC, QORT, RVN) refactored to use the shared `calculateMaxSendable` utility
 
-### Tests
+### Verification
 
-- Added tests for `calculateMaxSendable`
-- Expanded address validation tests covering BTC/DGB Bech32 charset and length cases
+- Added checks for `calculateMaxSendable`
+- Expanded address validation checks covering BTC/DGB Bech32 charset and length cases
 
 ## [1.3.2] - 2026-03-06
 
@@ -206,9 +138,9 @@ All notable changes to Q-Wallets will be documented in this file.
 - TypeScript build errors for MUI v7 compatibility: replaced removed named exports (`SlideProps`, `TooltipProps`, `TransitionProps`, `SnackbarCloseReason`, `ToggleButtonGroupProps`) with `ComponentProps<typeof ...>` equivalents or local type definitions; added explicit `Theme` typing to `styled()` callbacks.
 - `NumericFormat` forwarded MUI props no longer cause TypeScript errors.
 
-### Tests
+### Verification
 
-- Added 4 tests covering the QDN coinType mismatch scenario.
+- Added 4 checks covering the QDN coinType mismatch scenario.
 
 ## [1.3.1] - 2026-02-27
 
@@ -220,11 +152,11 @@ All notable changes to Q-Wallets will be documented in this file.
 ### Changed
 
 - Release workflow now fails with a clear message if the release version already exists, instead of silently deleting it
-- Removed push trigger from npm tests workflow
+- Removed push trigger from automated verification workflow
 
-### Tests
+### Verification
 
-- Added tests covering the QDN address book hash-comparison sync bugfix
+- Added checks covering the QDN address book hash-comparison sync bugfix
 
 ## [1.3.0] - 2026-01-23
 
@@ -235,7 +167,7 @@ All notable changes to Q-Wallets will be documented in this file.
 - Double-click to copy address or add name to address book
 - Validation functions for all coin addresses
 - `maxSendable` functions for all supported coins (ARRR, BTC, DOGE, LTC, RVN, DGB)
-- Tests for LTC validation
+- Checks for LTC validation
 - New translations for address book
 - Add CHANGELOG.md file
 - Display changelog in a dialog
