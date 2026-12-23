@@ -309,6 +309,7 @@
     "stagenet_only": "Cette version utilise Monero stagenet. Recevez et envoyez uniquement des pièces de test.",
     "login": "Connectez-vous à votre compte Qortal.",
     "gateway": "Ouvrez cette Q-App dans Qortal Hub pour ordinateur avec votre propre Core.",
+    "missing_wallet": "Hub n’a renvoyé aucun portefeuille XMR. Ouvrez cette application dans une version de bureau de Qortal Hub compatible avec XMR, puis reconnectez-vous.",
     "connect": "Connecter le portefeuille XMR",
     "configure": "Votre Core sélectionne Monero mainnet. Pour ce test, utilisez le Core compatible XMR avec moneroNetwork défini sur STAGENET.",
     "receive": "Recevoir des XMR stagenet",

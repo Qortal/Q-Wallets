@@ -623,3 +623,51 @@ it('refreshes the main total and available balance after sending and when change
     interval.mockRestore();
   }
 });
+
+it('explains the empty wallet reply from a Hub without XMR support', async () => {
+  request.mockResolvedValue({});
+  show();
+  fireEvent.click(screen.getByText('core:xmr.connect'));
+  await screen.findByText('core:xmr.missing_wallet');
+  expect(screen.getByText('core:xmr.connect')).toBeEnabled();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('allows reconnect after the initial status read fails without starting the wallet', async () => {
+  request
+    .mockResolvedValueOnce({ address: status.address, network: 'stagenet' })
+    .mockRejectedValueOnce({ error: { message: 'Wallet worker unavailable' } });
+  show();
+  fireEvent.click(screen.getByText('core:xmr.connect'));
+  await screen.findByText('Wallet worker unavailable');
+  expect(screen.queryByText('core:xmr.receive')).not.toBeInTheDocument();
+  expect(screen.getByText('core:xmr.connect')).toBeEnabled();
+  mockConnectedWallet();
+  await connect();
+  expect(
+    screen.queryByText('Wallet worker unavailable')
+  ).not.toBeInTheDocument();
+  expect(request.mock.calls.some(([args]) => args.initialize)).toBe(false);
+});
+
+it('ignores a late status read when the user switches accounts during connection', async () => {
+  let resolve!: (value: unknown) => void;
+  request
+    .mockResolvedValueOnce({ address: status.address, network: 'stagenet' })
+    .mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r;
+      })
+    );
+  const { rerender } = show();
+  fireEvent.click(screen.getByText('core:xmr.connect'));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  rerender(
+    <walletContext.Provider value={{ ...state, address: 'Q-account-b' }}>
+      <MoneroWallet />
+    </walletContext.Provider>
+  );
+  await act(async () => resolve(status));
+  expect(screen.queryByText('core:xmr.receive')).not.toBeInTheDocument();
+  expect(screen.getByText('core:xmr.connect')).toBeEnabled();
+});

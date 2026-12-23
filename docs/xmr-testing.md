@@ -6,7 +6,7 @@ coin pages. Publish a ZIP of the **contents** of `dist` (`index.html` at ZIP roo
 as service `APP`, name `Q-Wallets-TESTING`. Publication is an owner action. Open
 `qortal://APP/Q-Wallets-TESTING/monero` or choose Monero in the navigation.
 
-Requirements: the matching desktop Hub `xmr-support` build with its native Monero
+Requirements: the matching desktop Hub `xmr-support` or `integration/trading-next` build with its native Monero
 worker, and the matching ARRR+XMR Core JAR. The earlier address-only Hub AppImage
 cannot scan/send. This first functional release supports Monero **stagenet** only.
 
@@ -17,6 +17,12 @@ JAR/settings and apply through the owner's normal Core lifecycle. Verify
 configuration is changed by this build. Removing the override later restores
 normal mainnet/mainnet and Qortal-testnet/Monero-stagenet selection; this first
 Hub engine still refuses mainnet scans/spending.
+
+If Connect reports that Hub returned no XMR wallet, check the desktop build.
+A Hub without the XMR handler can return an empty object for `GET_USER_WALLET`
+even when Core correctly reports stagenet. A status read failure after address
+approval leaves Connect available. Retry after resolving the reported error.
+Connecting never starts a scan or sends a payment.
 
 1. Unlock the ordinary Qortal account in desktop Hub. Connect the XMR wallet and
    approve reads. Remembering the wallet-info permission avoids repeated polling

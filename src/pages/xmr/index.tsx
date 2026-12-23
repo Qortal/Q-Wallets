@@ -21,6 +21,7 @@ import {
 import { AddressBookDialog } from '../../components/AddressBook/AddressBookDialog';
 import xmrLogo from '../../assets/wallet-renders/xmr-coin-render.svg';
 import XmrTransactions from './transactions';
+import { walletErrorMessage } from '../../utils/walletErrorMessage';
 import walletContext from '../../contexts/walletContext';
 import {
   checkedReply,
@@ -98,12 +99,7 @@ export default function MoneroWallet() {
   }, [mode, isAuthenticated]);
 
   const showError = (reason: unknown) => {
-    const text =
-      reason instanceof Error
-        ? reason.message
-        : typeof reason === 'string'
-          ? reason
-          : '';
+    const text = walletErrorMessage(reason, '');
     setError(
       text && text !== 'XMR' && text !== 'invalid'
         ? text.slice(0, 500)
@@ -141,15 +137,27 @@ export default function MoneroWallet() {
     );
   const connect = () =>
     run(async (revision) => {
-      const current = publicWallet(
-        await walletRequest({ action: 'GET_USER_WALLET', coin: 'XMR' })
-      );
+      const reply = await walletRequest({
+        action: 'GET_USER_WALLET',
+        coin: 'XMR',
+      });
       if (revision !== generation.current) return;
-      setWallet(current);
+      // Hubs without an XMR handler return an empty wallet for an unknown coin.
+      if (
+        reply &&
+        typeof reply === 'object' &&
+        !Array.isArray(reply) &&
+        Object.keys(reply).length === 0
+      )
+        throw new Error(t('core:xmr.missing_wallet'));
+      const current = publicWallet(reply);
       if (current.network === 'stagenet') {
         const next = await getStatus(current);
-        if (revision === generation.current) setStatus(next);
+        if (revision !== generation.current) return;
+        setStatus(next);
       }
+      // Mount the workspace and start polling only after the first read succeeds.
+      setWallet(current);
     });
   useEffect(() => {
     if (!wallet || wallet.network !== 'stagenet') return;

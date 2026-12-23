@@ -309,6 +309,7 @@
     "stagenet_only": "See versioon kasutab Monero stagenet-võrku. Võta vastu ja saada ainult testmünte.",
     "login": "Logi sisse oma Qortali kontole.",
     "gateway": "Ava see Q-App töölaua Qortal Hubis oma Core’iga.",
+    "missing_wallet": "Hub ei tagastanud XMR-i rahakotti. Ava rakendus XMR-i toega Qortal Hubi töölauaversioonis ja ühenda uuesti.",
     "connect": "Ühenda XMR-rahakott",
     "configure": "Sinu Core valib Monero mainnet-võrgu. Selle testversiooni jaoks kasuta XMR-toega Core’i, mille moneroNetwork on STAGENET.",
     "receive": "Võta vastu stagenet-XMR-i",

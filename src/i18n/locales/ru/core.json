@@ -310,6 +310,7 @@
     "stagenet_only": "Эта версия использует Monero stagenet. Получайте и отправляйте только тестовые монеты.",
     "login": "Войдите в свою учётную запись Qortal.",
     "gateway": "Откройте эту Q-App в настольном Qortal Hub со своим Core.",
+    "missing_wallet": "Hub не вернул кошелёк XMR. Откройте приложение в настольной версии Qortal Hub с поддержкой XMR и подключитесь снова.",
     "connect": "Подключить кошелёк XMR",
     "configure": "Ваш Core выбирает Monero mainnet. Для этой тестовой версии используйте Core с поддержкой XMR и moneroNetwork, установленным в STAGENET.",
     "receive": "Получить XMR stagenet",

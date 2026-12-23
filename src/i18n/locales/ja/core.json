@@ -310,6 +310,7 @@
     "stagenet_only": "このリリースはMonero stagenetを使用します。テストコインのみを送受信してください。",
     "login": "Qortalアカウントにログインしてください。",
     "gateway": "自分のCoreに接続したデスクトップ版Qortal HubでこのQ-Appを開いてください。",
+    "missing_wallet": "Hub から XMR ウォレットが返されませんでした。XMR に対応したデスクトップ版 Qortal Hub でこのアプリを開き、再接続してください。",
     "connect": "XMRウォレットを接続",
     "configure": "CoreはMonero mainnetを選択しています。このテスト版では、moneroNetworkをSTAGENETに設定したXMR対応Coreを使用してください。",
     "receive": "stagenet XMRを受け取る",

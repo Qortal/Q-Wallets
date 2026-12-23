@@ -2,6 +2,12 @@
 
 All notable changes to Q-Wallets will be documented in this file.
 
+## [1.4.1-xmr.1] - 2026-12-23
+
+### Fixed
+
+- Explain when Hub returns an empty XMR wallet. If the first status check fails, keep Connect available and wait for an explicit retry before polling.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
