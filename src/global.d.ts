@@ -29,6 +29,8 @@ interface QortalRequestOptions {
   limit?: number;
   list_name?: string;
   memo?: string;
+  sendMax?: boolean;
+  verified?: boolean;
   metaData?: string;
   mimeType?: string;
   mode?: string;

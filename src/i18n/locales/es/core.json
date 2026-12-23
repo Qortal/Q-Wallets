@@ -215,7 +215,14 @@
     "receive": "recibir",
     "hide_qr": "Ocultar QR",
     "current_server": "Servidor actual",
-    "reconnecting": "Conexión interrumpida. Reintentando..."
+    "reconnecting": "Conexión interrumpida. Reintentando...",
+    "coin_wallet": "Billetera de {{coin}}",
+    "coin_address": "Dirección de {{coin}}",
+    "send_symbol": "Enviar {{symbol}}",
+    "show_receive_qr": "Mostrar código QR para recibir {{symbol}}",
+    "scan_receive": "Escanear para recibir",
+    "download": "Descargar",
+    "history_unavailable": "No se pudo cargar el historial de transacciones. Pulsa Actualizar para volver a intentarlo."
   },
   "send": {
     "to": "Para",
@@ -231,7 +238,7 @@
     "qort_address_or_name": "Direccion QORT o nombre",
     "receiver_address_or_name": "Direccion o nombre del receptor",
     "max_sendable_loading": "Cargando maximo enviable",
-    "symbol_amount": "Importe de {{symbol}}",
+    "symbol_amount": "Importe ({{symbol}})",
     "network_fee": "Comision de red",
     "network_fee_max_tooltip": "Comision de red deducida del importe maximo enviable",
     "current_network_fee_tooltip": "Comision actual de envio de la red. Este importe se reserva del saldo maximo enviable.",
@@ -243,7 +250,10 @@
     "arrr_address_invalid": "El Core seleccionado no reconoce esta dirección ARRR.",
     "arrr_validation_unavailable": "La validación de direcciones no está disponible. Comprueba la conexión y la versión de tu Core.",
     "arrr_validating": "Comprobando la dirección con Core…",
-    "arrr_send_failed": "No se pudo enviar ARRR. Comprueba el estado de tu monedero y la conexión con Core."
+    "arrr_send_failed": "No se pudo enviar ARRR. Comprueba el estado de tu monedero y la conexión con Core.",
+    "max_sendable_estimate": "Máximo estimado {{amount}} {{symbol}}",
+    "max_finalized_in_hub": "Hub calcula el importe final y la comisión de red antes de que apruebes.",
+    "waiting_fee": "Esperando la comisión de red. Vuelve a abrir el diálogo de envío para reintentar."
   },
   "filters": {
     "all": "Todo",

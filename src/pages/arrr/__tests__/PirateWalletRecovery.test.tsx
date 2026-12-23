@@ -350,6 +350,45 @@ describe('ARRR startup recovery', () => {
     expect(callsFor('GET_CROSSCHAIN_SERVER_INFO')).toHaveLength(2);
   });
 
+  it('distinguishes a failed read from an empty history and preserves rows on refresh failure', async () => {
+    const request = vi.mocked(qortalRequest).getMockImplementation()!;
+    let attempt = 0;
+    vi.mocked(qortalRequest).mockImplementation(async (options) => {
+      if (String(options.action) !== 'GET_USER_WALLET_TRANSACTIONS')
+        return request(options);
+      switch (++attempt) {
+        case 1:
+          throw new Error('Request rejected');
+        case 2:
+          return [{ txHash: 'confirmed', timestamp: 10 }];
+        case 3:
+          return { error: 'History unavailable' };
+        default:
+          return [];
+      }
+    });
+    const refresh = async () => {
+      fireEvent.click(screen.getByText('Refresh history'));
+      await settle();
+    };
+    render(wallet());
+    await settle();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'core:wallet.history_unavailable'
+    );
+    expect(screen.queryByTestId('transactions')).not.toBeInTheDocument();
+    expect(screen.getByTestId('balance')).toHaveTextContent('12');
+    await refresh();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByTestId('transactions')).toHaveTextContent('confirmed');
+    await refresh();
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.getByTestId('transactions')).toHaveTextContent('confirmed');
+    await refresh();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByTestId('transactions')).toBeEmptyDOMElement();
+  });
+
   it('retains the transaction-history retry and renders the recovered history', async () => {
     const request = vi.mocked(qortalRequest).getMockImplementation()!;
     let attempts = 0;
@@ -564,6 +603,30 @@ describe('ARRR startup recovery', () => {
     );
     await advance(TIME_MINUTES_3);
     expect(callsFor('GET_USER_WALLET_TRANSACTIONS')).toHaveLength(3);
+  });
+
+  it('warns when Refresh shares a failing recipient lookup', async () => {
+    const request = vi.mocked(qortalRequest).getMockImplementation()!;
+    let rejectLookup!: (error: Error) => void;
+    let attempts = 0;
+    vi.mocked(qortalRequest).mockImplementation(async (options) => {
+      if (String(options.action) !== 'GET_USER_WALLET_TRANSACTIONS')
+        return request(options);
+      if (++attempts === 1)
+        return [{ txHash: 'pending', outputs: [{ address: '[UNKNOWN]' }] }];
+      return new Promise<never>((_, reject) => {
+        rejectLookup = reject;
+      });
+    });
+    render(wallet());
+    await settle();
+    await advance(TIME_SECONDS_5);
+    fireEvent.click(screen.getByText('Refresh history'));
+    await act(async () => rejectLookup(new Error('History unavailable')));
+    expect(attempts).toBe(2);
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.getByTestId('transactions')).toHaveTextContent('pending');
+    expect(screen.getByText('Refresh history')).toBeEnabled();
   });
 
   it('allows manual refreshes to finish while background recipient recovery remains pending', async () => {

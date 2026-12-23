@@ -216,7 +216,14 @@
     "receive": "接收",
     "hide_qr": "隐藏 QR",
     "current_server": "当前服务器",
-    "reconnecting": "连接中断。正在重试..."
+    "reconnecting": "连接中断。正在重试...",
+    "coin_wallet": "{{coin}}钱包",
+    "coin_address": "{{coin}}地址",
+    "send_symbol": "发送{{symbol}}",
+    "show_receive_qr": "显示{{symbol}}收款二维码",
+    "scan_receive": "扫描以收款",
+    "download": "下载",
+    "history_unavailable": "无法加载交易记录。请选择“刷新”重试。"
   },
   "send": {
     "to": "收款人",
@@ -232,7 +239,7 @@
     "qort_address_or_name": "QORT 地址或名称",
     "receiver_address_or_name": "接收者地址或名称",
     "max_sendable_loading": "正在加载最大可发送金额",
-    "symbol_amount": "{{symbol}} 金额",
+    "symbol_amount": "金额（{{symbol}}）",
     "network_fee": "网络费用",
     "network_fee_max_tooltip": "从最大可发送金额中扣除的网络费用",
     "current_network_fee_tooltip": "当前网络发送费用。此金额会从最大可发送余额中预留。",
@@ -244,7 +251,10 @@
     "arrr_address_invalid": "所选 Core 无法识别此 ARRR 地址。",
     "arrr_validation_unavailable": "地址验证不可用。请检查 Core 的连接和版本。",
     "arrr_validating": "正在通过 Core 检查地址…",
-    "arrr_send_failed": "ARRR 发送失败。请检查钱包状态和 Core 连接。"
+    "arrr_send_failed": "ARRR 发送失败。请检查钱包状态和 Core 连接。",
+    "max_sendable_estimate": "预计最大金额 {{amount}} {{symbol}}",
+    "max_finalized_in_hub": "Hub会在您批准前计算最终金额和网络手续费。",
+    "waiting_fee": "正在等待网络手续费。请重新打开发送窗口以重试。"
   },
   "filters": {
     "all": "全部",

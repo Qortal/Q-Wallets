@@ -215,7 +215,14 @@
     "receive": "receive",
     "hide_qr": "Hide QR",
     "current_server": "Current server",
-    "reconnecting": "Connection interrupted. Retrying..."
+    "reconnecting": "Connection interrupted. Retrying...",
+    "coin_wallet": "{{coin}} Wallet",
+    "coin_address": "{{coin}} address",
+    "send_symbol": "Send {{symbol}}",
+    "show_receive_qr": "Show {{symbol}} receive QR code",
+    "scan_receive": "Scan to receive",
+    "download": "Download",
+    "history_unavailable": "Couldn’t load transaction history. Select Refresh to try again."
   },
   "send": {
     "to": "To",
@@ -231,7 +238,7 @@
     "qort_address_or_name": "QORT address or name",
     "receiver_address_or_name": "Receiver address or name",
     "max_sendable_loading": "Max sendable loading",
-    "symbol_amount": "{{symbol}} amount",
+    "symbol_amount": "Amount ({{symbol}})",
     "network_fee": "Network fee",
     "network_fee_max_tooltip": "Network fee deducted from the maximum sendable amount",
     "current_network_fee_tooltip": "Current network sending fee. This amount is reserved from the maximum sendable balance.",
@@ -243,7 +250,10 @@
     "arrr_address_invalid": "The selected Core does not recognize this ARRR address.",
     "arrr_validation_unavailable": "Address validation is unavailable. Check your Core connection and version.",
     "arrr_validating": "Checking address with Core…",
-    "arrr_send_failed": "ARRR send failed. Check your wallet status and Core connection."
+    "arrr_send_failed": "ARRR send failed. Check your wallet status and Core connection.",
+    "max_sendable_estimate": "Estimated Max {{amount}} {{symbol}}",
+    "max_finalized_in_hub": "Hub calculates the final amount and network fee before you approve.",
+    "waiting_fee": "Waiting for the network fee. Reopen the send dialog to retry."
   },
   "filters": {
     "all": "All",

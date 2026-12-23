@@ -215,7 +215,14 @@
     "receive": "استلام",
     "hide_qr": "اخفاء QR",
     "current_server": "الخادم الحالي",
-    "reconnecting": "انقطع الاتصال. جارٍ إعادة المحاولة..."
+    "reconnecting": "انقطع الاتصال. جارٍ إعادة المحاولة...",
+    "coin_wallet": "محفظة {{coin}}",
+    "coin_address": "عنوان {{coin}}",
+    "send_symbol": "إرسال {{symbol}}",
+    "show_receive_qr": "عرض رمز QR لاستلام {{symbol}}",
+    "scan_receive": "امسح الرمز للاستلام",
+    "download": "تنزيل",
+    "history_unavailable": "تعذّر تحميل سجل المعاملات. اختر «تحديث» للمحاولة مرة أخرى."
   },
   "send": {
     "to": "إلى",
@@ -231,7 +238,7 @@
     "qort_address_or_name": "عنوان QORT او الاسم",
     "receiver_address_or_name": "عنوان او اسم المستلم",
     "max_sendable_loading": "جار تحميل الحد الاقصى للارسال",
-    "symbol_amount": "مبلغ {{symbol}}",
+    "symbol_amount": "المبلغ ({{symbol}})",
     "network_fee": "رسوم الشبكة",
     "network_fee_max_tooltip": "رسوم الشبكة المخصومة من الحد الاقصى القابل للارسال",
     "current_network_fee_tooltip": "رسوم الارسال الحالية على الشبكة. يتم حجز هذا المبلغ من الرصيد الاقصى القابل للارسال.",
@@ -243,7 +250,10 @@
     "arrr_address_invalid": "لا يتعرف Core المحدد على عنوان ARRR هذا.",
     "arrr_validation_unavailable": "التحقق من العنوان غير متاح. تحقق من اتصال Core وإصداره.",
     "arrr_validating": "جارٍ التحقق من العنوان باستخدام Core…",
-    "arrr_send_failed": "تعذّر إرسال ARRR. تحقق من حالة المحفظة واتصال Core."
+    "arrr_send_failed": "تعذّر إرسال ARRR. تحقق من حالة المحفظة واتصال Core.",
+    "max_sendable_estimate": "الحد الأقصى التقديري {{amount}} {{symbol}}",
+    "max_finalized_in_hub": "يحسب Hub المبلغ النهائي ورسوم الشبكة قبل موافقتك.",
+    "waiting_fee": "في انتظار رسوم الشبكة. أعد فتح نافذة الإرسال للمحاولة مجددًا."
   },
   "filters": {
     "all": "الكل",

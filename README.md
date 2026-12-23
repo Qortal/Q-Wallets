@@ -22,6 +22,13 @@ Q-Wallets is your gateway to managing multiple cryptocurrencies on the Qortal ne
 
 ### Key Features
 
+#### Send Max compatibility
+
+Use a Hub build that supports `sendMax` for BTC, LTC, DOGE, DGB and RVN and
+`verified` balances for ARRR. Older builds may reject Max or count pending ARRR
+as available. You can enter a fixed amount manually. Q-Wallets never resubmits
+a rejected payment automatically.
+
 #### Wallet Management
 
 - **View Balances** - Real-time balance updates for all supported coins
