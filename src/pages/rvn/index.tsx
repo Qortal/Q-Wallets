@@ -1,3 +1,7 @@
+import { walletErrorMessage } from '../../utils/walletErrorMessage';
+import { requireSendCoinTransactionId } from '../../utils/sendCoinResult';
+import { calculateSendFee } from '../../utils/sendFee';
+import { useSendAmount } from '../../hooks/useSendAmount';
 import {
   ChangeEvent,
   MouseEvent,
@@ -26,10 +30,10 @@ import {
 import coinLogoRVN from '../../assets/rvn.png';
 import { useTranslation } from 'react-i18next';
 import {
-  DECIMAL_ROUND_UP,
   EMPTY_STRING,
   RVN_FEE,
   SEND_MAX_SAFETY_BUFFER_SATS,
+  UTXO_SEND_TRANSACTION_BYTES,
   TIME_MINUTES_3,
   TIME_MINUTES_5,
   TIME_SECONDS_2,
@@ -55,7 +59,7 @@ import {
   ExternalSendForm,
   sendCoinDialogPaperSx,
 } from '../../components/ExternalSendForm';
-import { calculateMaxSendable } from '../../utils/maxSendable';
+import { calculateMaxSendable, canRequestMax } from '../../utils/maxSendable';
 
 interface TablePaginationActionsProps {
   count: number;
@@ -169,12 +173,11 @@ export default function RavencoinWallet() {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [copyRvnTxHash, setCopyRvnTxHash] = useState(EMPTY_STRING);
   const [openRvnSend, setOpenRvnSend] = useState(false);
-  const [rvnAmount, setRvnAmount] = useState<number>(0);
   const [rvnRecipient, setRvnRecipient] = useState(EMPTY_STRING);
   const [rvnRecipientDisplayName, setRvnRecipientDisplayName] =
     useState(EMPTY_STRING);
   const [addressFormatError, setAddressFormatError] = useState(false);
-  const [rvnFee, setRvnFee] = useState<number>(0);
+  const [rvnFee, setRvnFee] = useState<number>(RVN_FEE);
   const [_walletInfoError, setWalletInfoError] = useState<string | null>(null);
   const [walletBalanceError, setWalletBalanceError] = useState<string | null>(
     null
@@ -183,11 +186,17 @@ export default function RavencoinWallet() {
   const [openTxRvnSubmit, setOpenTxRvnSubmit] = useState(false);
   const [openSendRvnSuccess, setOpenSendRvnSuccess] = useState(false);
   const [openSendRvnError, setOpenSendRvnError] = useState(false);
+  const [sendRvnError, setSendRvnError] = useState(EMPTY_STRING);
   const [openRvnAddressBook, setOpenRvnAddressBook] = useState(false);
   const [receivePanelOpen, setReceivePanelOpen] = useState(false);
 
-  // Estimated fee in whole coins (fee rate applied to a ~1000-byte tx).
-  const estimatedRvnFee = (rvnFee * 1000) / 1e8;
+  const sendFee = calculateSendFee(
+    rvnFee,
+    UTXO_SEND_TRANSACTION_BYTES,
+    'per-byte'
+  );
+  const rvnFeeCalculated = sendFee?.feePerByte ?? 0;
+  const estimatedRvnFee = sendFee?.estimatedFee ?? NaN;
 
   // Safely-spendable max: integer-satoshi math plus a small safety buffer so
   // the prefilled amount never lands on/above the host's spendable cutoff.
@@ -197,6 +206,12 @@ export default function RavencoinWallet() {
       estimatedRvnFee,
       SEND_MAX_SAFETY_BUFFER_SATS
     );
+  const {
+    amount: rvnAmount,
+    isMaxSelected: isRvnMax,
+    setAmount: setRvnAmount,
+    sendMax: handleSendMaxRvn,
+  } = useSendAmount(maxSendableRvnCoin());
 
   const handleOpenAddressBook = () => {
     setOpenRvnAddressBook(true);
@@ -232,10 +247,11 @@ export default function RavencoinWallet() {
   };
 
   const disableCanSendRvn = () =>
-    rvnAmount <= 0 ||
+    (!isRvnMax && rvnAmount <= 0) ||
+    (isRvnMax && (!sendFee || !canRequestMax(walletBalanceRvn))) ||
     rvnRecipient === EMPTY_STRING ||
     addressFormatError ||
-    rvnAmount > maxSendableRvnCoin();
+    (!isRvnMax && rvnAmount > maxSendableRvnCoin());
 
   const handleRecipientChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -255,7 +271,7 @@ export default function RavencoinWallet() {
 
   const handleCloseRvnSend = () => {
     setRvnAmount(0);
-    setRvnFee(0);
+    setRvnFee(RVN_FEE);
     setRvnRecipientDisplayName(EMPTY_STRING);
     setOpenRvnSend(false);
     setAddressFormatError(false);
@@ -295,7 +311,6 @@ export default function RavencoinWallet() {
 
   const handleChangeRvnFee = (_: Event, newValue: number | number[]) => {
     setRvnFee(newValue as number);
-    setRvnAmount(0);
   };
 
   const handleCloseSendRvnSuccess = (
@@ -423,53 +438,71 @@ export default function RavencoinWallet() {
     setLoadingRefreshRvn(false);
   };
 
-  const handleSendMaxRvn = () => {
-    if (maxSendableRvnCoin() <= 0) {
-      setRvnAmount(0);
-    } else {
-      setRvnAmount(maxSendableRvnCoin());
-    }
-  };
-
   const sendRvnRequest = async () => {
-    // Conservative revalidation: never submit more than the safely-spendable
-    // max, even if state changed (e.g. balance refresh) after input.
-    if (rvnAmount <= 0 || rvnAmount > maxSendableRvnCoin()) {
+    setSendRvnError(EMPTY_STRING);
+    setOpenSendRvnError(false);
+    setOpenSendRvnSuccess(false);
+    if (!isRvnMax && (!Number.isFinite(rvnAmount) || rvnAmount <= 0)) {
+      setSendRvnError(t('core:message.error.amount_positive'));
+      setOpenSendRvnError(true);
+      return;
+    }
+    if (
+      (isRvnMax && !canRequestMax(walletBalanceRvn)) ||
+      (!isRvnMax && rvnAmount > maxSendableRvnCoin())
+    ) {
+      setSendRvnError(
+        t('core:message.error.amount_exceeds_balance', {
+          maxAmount: maxSendableRvnCoin(),
+        })
+      );
+      setOpenSendRvnError(true);
+      return;
+    }
+    if (!rvnFeeCalculated) {
+      setSendRvnError(
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
       setOpenSendRvnError(true);
       return;
     }
     setOpenTxRvnSubmit(true);
-    const rvnFeeCalculated = Number(rvnFee / 1e8).toFixed(DECIMAL_ROUND_UP);
     try {
       const sendRequest = await qortalRequest({
         action: 'SEND_COIN',
         coin: Coin.RVN,
         recipient: rvnRecipient,
-        amount: rvnAmount,
+        ...(isRvnMax ? { sendMax: true } : { amount: rvnAmount }),
         fee: rvnFeeCalculated,
       });
-      if (!sendRequest?.error) {
-        setRvnAmount(0);
-        setRvnRecipient(EMPTY_STRING);
-        setRvnRecipientDisplayName(EMPTY_STRING);
-        setRvnFee(RVN_FEE);
-        setOpenTxRvnSubmit(false);
-        setOpenSendRvnSuccess(true);
-        setIsLoadingWalletBalanceRvn(true);
-        await timeoutDelay(TIME_SECONDS_3);
-        await getTransactionsRvn();
-      }
-    } catch (error) {
+      requireSendCoinTransactionId(
+        sendRequest,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
       setRvnAmount(0);
       setRvnRecipient(EMPTY_STRING);
       setRvnRecipientDisplayName(EMPTY_STRING);
       setRvnFee(RVN_FEE);
-      setOpenTxRvnSubmit(false);
-      setOpenSendRvnError(true);
+      setOpenSendRvnSuccess(true);
       setIsLoadingWalletBalanceRvn(true);
       await timeoutDelay(TIME_SECONDS_3);
       await getTransactionsRvn();
-      console.error('ERROR SENDING RVN', error);
+    } catch (error) {
+      const message = walletErrorMessage(
+        error,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+      setSendRvnError(message);
+      setOpenSendRvnError(true);
+      console.error('ERROR SENDING RVN', message);
+    } finally {
+      setOpenTxRvnSubmit(false);
     }
   };
 
@@ -615,20 +648,17 @@ export default function RavencoinWallet() {
             })}
           </Alert>
         </Snackbar>
-        <Snackbar
-          open={openSendRvnError}
-          autoHideDuration={TIME_SECONDS_4}
-          onClose={handleCloseSendRvnError}
-        >
+        <Snackbar open={openSendRvnError} onClose={handleCloseSendRvnError}>
           <Alert
             onClose={handleCloseSendRvnError}
             severity="error"
             variant="filled"
             sx={{ width: '100%' }}
           >
-            {t('core:message.error.something_went_wrong', {
-              postProcess: 'capitalizeAll',
-            })}
+            {sendRvnError ||
+              t('core:message.error.something_went_wrong', {
+                postProcess: 'capitalizeFirstChar',
+              })}
           </Alert>
         </Snackbar>
         <ExternalSendForm
@@ -661,6 +691,12 @@ export default function RavencoinWallet() {
             />
           }
           isBalanceLoading={isLoadingWalletBalanceRvn}
+          maxIsEstimate
+          maxSelected={isRvnMax}
+          isSubmitting={openTxRvnSubmit}
+          sendMaxDisabled={
+            !sendFee || !canRequestMax(walletBalanceRvn) || openTxRvnSubmit
+          }
           maxSendable={maxSendableRvnCoin()}
           onAmountChange={setRvnAmount}
           onClearRecipient={handleClearRvnRecipient}

@@ -1,3 +1,7 @@
+import { walletErrorMessage } from '../../utils/walletErrorMessage';
+import { requireSendCoinTransactionId } from '../../utils/sendCoinResult';
+import { calculateSendFee } from '../../utils/sendFee';
+import { useSendAmount } from '../../hooks/useSendAmount';
 import {
   ChangeEvent,
   MouseEvent,
@@ -38,10 +42,10 @@ import {
 import coinLogoDGB from '../../assets/dgb.png';
 import { useTranslation } from 'react-i18next';
 import {
-  DECIMAL_ROUND_UP,
   DGB_FEE,
   EMPTY_STRING,
   SEND_MAX_SAFETY_BUFFER_SATS,
+  UTXO_SEND_TRANSACTION_BYTES,
   TIME_MINUTES_3,
   TIME_MINUTES_5,
   TIME_SECONDS_2,
@@ -56,7 +60,7 @@ import {
 } from '../../styles/page-styles';
 import { Coin } from 'qapp-core';
 import { validateDgbAddress } from '../../utils/addressValidation';
-import { calculateMaxSendable } from '../../utils/maxSendable';
+import { calculateMaxSendable, canRequestMax } from '../../utils/maxSendable';
 
 interface TablePaginationActionsProps {
   count: number;
@@ -174,21 +178,26 @@ export default function DigibyteWallet() {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [copyDgbTxHash, setCopyDgbTxHash] = useState(EMPTY_STRING);
   const [openDgbSend, setOpenDgbSend] = useState(false);
-  const [dgbAmount, setDgbAmount] = useState<number>(0);
   const [dgbRecipient, setDgbRecipient] = useState(EMPTY_STRING);
   const [dgbRecipientDisplayName, setDgbRecipientDisplayName] =
     useState(EMPTY_STRING);
   const [addressFormatError, setAddressFormatError] = useState(false);
-  const [dgbFee, setDgbFee] = useState<number>(0);
+  const [dgbFee, setDgbFee] = useState<number>(DGB_FEE);
   const [loadingRefreshDgb, setLoadingRefreshDgb] = useState(false);
   const [openTxDgbSubmit, setOpenTxDgbSubmit] = useState(false);
   const [openSendDgbSuccess, setOpenSendDgbSuccess] = useState(false);
   const [openSendDgbError, setOpenSendDgbError] = useState(false);
+  const [sendDgbError, setSendDgbError] = useState(EMPTY_STRING);
   const [openDgbAddressBook, setOpenDgbAddressBook] = useState(false);
   const [receivePanelOpen, setReceivePanelOpen] = useState(false);
 
-  // Estimated fee in whole coins (fee rate applied to a ~1000-byte tx).
-  const estimatedDgbFee = (dgbFee * 1000) / 1e8;
+  const sendFee = calculateSendFee(
+    dgbFee,
+    UTXO_SEND_TRANSACTION_BYTES,
+    'per-byte'
+  );
+  const dgbFeeCalculated = sendFee?.feePerByte ?? 0;
+  const estimatedDgbFee = sendFee?.estimatedFee ?? NaN;
 
   // Safely-spendable max: integer-satoshi math plus a small safety buffer so
   // the prefilled amount never lands on/above the host's spendable cutoff.
@@ -198,6 +207,12 @@ export default function DigibyteWallet() {
       estimatedDgbFee,
       SEND_MAX_SAFETY_BUFFER_SATS
     );
+  const {
+    amount: dgbAmount,
+    isMaxSelected: isDgbMax,
+    setAmount: setDgbAmount,
+    sendMax: handleSendMaxDgb,
+  } = useSendAmount(maxSendableDbgCoin());
 
   const handleOpenAddressBook = () => {
     setOpenDgbAddressBook(true);
@@ -229,10 +244,11 @@ export default function DigibyteWallet() {
   };
 
   const disableCanSendDgb = () =>
-    dgbAmount <= 0 ||
+    (!isDgbMax && dgbAmount <= 0) ||
+    (isDgbMax && (!sendFee || !canRequestMax(walletBalanceDgb))) ||
     dgbRecipient === EMPTY_STRING ||
     addressFormatError ||
-    dgbAmount > maxSendableDbgCoin();
+    (!isDgbMax && dgbAmount > maxSendableDbgCoin());
 
   const handleRecipientChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -250,7 +266,7 @@ export default function DigibyteWallet() {
 
   const handleCloseDgbSend = () => {
     setDgbAmount(0);
-    setDgbFee(0);
+    setDgbFee(DGB_FEE);
     setDgbRecipientDisplayName(EMPTY_STRING);
     setOpenDgbSend(false);
     setAddressFormatError(false);
@@ -286,7 +302,6 @@ export default function DigibyteWallet() {
 
   const handleChangeDgbFee = (_: Event, newValue: number | number[]) => {
     setDgbFee(newValue as number);
-    setDgbAmount(0);
   };
 
   const handleCloseSendDgbSuccess = (
@@ -414,53 +429,71 @@ export default function DigibyteWallet() {
     setLoadingRefreshDgb(false);
   };
 
-  const handleSendMaxDgb = () => {
-    if (maxSendableDbgCoin() <= 0) {
-      setDgbAmount(0);
-    } else {
-      setDgbAmount(maxSendableDbgCoin());
-    }
-  };
-
   const sendDgbRequest = async () => {
-    // Conservative revalidation: never submit more than the safely-spendable
-    // max, even if state changed (e.g. balance refresh) after input.
-    if (dgbAmount <= 0 || dgbAmount > maxSendableDbgCoin()) {
+    setSendDgbError(EMPTY_STRING);
+    setOpenSendDgbError(false);
+    setOpenSendDgbSuccess(false);
+    if (!isDgbMax && (!Number.isFinite(dgbAmount) || dgbAmount <= 0)) {
+      setSendDgbError(t('core:message.error.amount_positive'));
+      setOpenSendDgbError(true);
+      return;
+    }
+    if (
+      (isDgbMax && !canRequestMax(walletBalanceDgb)) ||
+      (!isDgbMax && dgbAmount > maxSendableDbgCoin())
+    ) {
+      setSendDgbError(
+        t('core:message.error.amount_exceeds_balance', {
+          maxAmount: maxSendableDbgCoin(),
+        })
+      );
+      setOpenSendDgbError(true);
+      return;
+    }
+    if (!dgbFeeCalculated) {
+      setSendDgbError(
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
       setOpenSendDgbError(true);
       return;
     }
     setOpenTxDgbSubmit(true);
-    const dgbFeeCalculated = Number(dgbFee / 1e8).toFixed(DECIMAL_ROUND_UP);
     try {
       const sendRequest = await qortalRequest({
         action: 'SEND_COIN',
         coin: Coin.DGB,
         recipient: dgbRecipient,
-        amount: dgbAmount,
+        ...(isDgbMax ? { sendMax: true } : { amount: dgbAmount }),
         fee: dgbFeeCalculated,
       });
-      if (!sendRequest?.error) {
-        setDgbAmount(0);
-        setDgbRecipient(EMPTY_STRING);
-        setDgbRecipientDisplayName(EMPTY_STRING);
-        setDgbFee(DGB_FEE);
-        setOpenTxDgbSubmit(false);
-        setOpenSendDgbSuccess(true);
-        setIsLoadingWalletBalanceDgb(true);
-        await timeoutDelay(TIME_SECONDS_3);
-        await getTransactionsDgb();
-      }
-    } catch (error) {
+      requireSendCoinTransactionId(
+        sendRequest,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
       setDgbAmount(0);
       setDgbRecipient(EMPTY_STRING);
       setDgbRecipientDisplayName(EMPTY_STRING);
       setDgbFee(DGB_FEE);
-      setOpenTxDgbSubmit(false);
-      setOpenSendDgbError(true);
+      setOpenSendDgbSuccess(true);
       setIsLoadingWalletBalanceDgb(true);
       await timeoutDelay(TIME_SECONDS_3);
-      getTransactionsDgb();
-      console.error('ERROR SENDING DGB', error);
+      await getTransactionsDgb();
+    } catch (error) {
+      const message = walletErrorMessage(
+        error,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+      setSendDgbError(message);
+      setOpenSendDgbError(true);
+      console.error('ERROR SENDING DGB', message);
+    } finally {
+      setOpenTxDgbSubmit(false);
     }
   };
 
@@ -606,20 +639,17 @@ export default function DigibyteWallet() {
             })}
           </Alert>
         </Snackbar>
-        <Snackbar
-          open={openSendDgbError}
-          autoHideDuration={TIME_SECONDS_4}
-          onClose={handleCloseSendDgbError}
-        >
+        <Snackbar open={openSendDgbError} onClose={handleCloseSendDgbError}>
           <Alert
             onClose={handleCloseSendDgbError}
             severity="error"
             variant="filled"
             sx={{ width: '100%' }}
           >
-            {t('core:message.error.something_went_wrong', {
-              postProcess: 'capitalizeAll',
-            })}
+            {sendDgbError ||
+              t('core:message.error.something_went_wrong', {
+                postProcess: 'capitalizeFirstChar',
+              })}
           </Alert>
         </Snackbar>
         <ExternalSendForm
@@ -652,6 +682,12 @@ export default function DigibyteWallet() {
             />
           }
           isBalanceLoading={isLoadingWalletBalanceDgb}
+          maxIsEstimate
+          maxSelected={isDgbMax}
+          isSubmitting={openTxDgbSubmit}
+          sendMaxDisabled={
+            !sendFee || !canRequestMax(walletBalanceDgb) || openTxDgbSubmit
+          }
           maxSendable={maxSendableDbgCoin()}
           onAmountChange={setDgbAmount}
           onClearRecipient={handleClearDgbRecipient}

@@ -1,3 +1,7 @@
+import { walletErrorMessage } from '../../utils/walletErrorMessage';
+import { requireSendCoinTransactionId } from '../../utils/sendCoinResult';
+import { calculateSendFee } from '../../utils/sendFee';
+import { useSendAmount } from '../../hooks/useSendAmount';
 import {
   ChangeEvent,
   MouseEvent,
@@ -37,7 +41,6 @@ import {
 import coinLogoDOGE from '../../assets/doge.png';
 import { useTranslation } from 'react-i18next';
 import {
-  DECIMAL_ROUND_UP,
   DOGE_FEE,
   EMPTY_STRING,
   SEND_MAX_SAFETY_BUFFER_SATS,
@@ -56,7 +59,7 @@ import {
 import { FeeManager } from '../../components/FeeManager';
 import { Coin } from 'qapp-core';
 import { validateDogeAddress } from '../../utils/addressValidation';
-import { calculateMaxSendable } from '../../utils/maxSendable';
+import { calculateMaxSendable, canRequestMax } from '../../utils/maxSendable';
 
 interface TablePaginationActionsProps {
   count: number;
@@ -151,7 +154,6 @@ export default function DogecoinWallet() {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [copyDogeTxHash, setCopyDogeTxHash] = useState(EMPTY_STRING);
   const [openDogeSend, setOpenDogeSend] = useState(false);
-  const [dogeAmount, setDogeAmount] = useState<number>(0);
   const [dogeRecipient, setDogeRecipient] = useState(EMPTY_STRING);
   const [dogeRecipientDisplayName, setDogeRecipientDisplayName] =
     useState(EMPTY_STRING);
@@ -160,6 +162,7 @@ export default function DogecoinWallet() {
   const [openTxDogeSubmit, setOpenTxDogeSubmit] = useState(false);
   const [openSendDogeSuccess, setOpenSendDogeSuccess] = useState(false);
   const [openSendDogeError, setOpenSendDogeError] = useState(false);
+  const [sendDogeError, setSendDogeError] = useState(EMPTY_STRING);
   const [openDogeAddressBook, setOpenDogeAddressBook] = useState(false);
   const [receivePanelOpen, setReceivePanelOpen] = useState(false);
 
@@ -169,8 +172,9 @@ export default function DogecoinWallet() {
     null
   );
 
-  const dogeFeeCalculated = +(+inputFee / 1000 / 1e8).toFixed(DECIMAL_ROUND_UP);
-  const estimatedFeeCalculated = +dogeFeeCalculated * DOGE_FEE;
+  const sendFee = calculateSendFee(inputFee, DOGE_FEE);
+  const dogeFeeCalculated = sendFee?.feePerByte ?? 0;
+  const estimatedFeeCalculated = sendFee?.estimatedFee ?? NaN;
 
   // Safely-spendable max: integer-satoshi math plus a small safety buffer so
   // the prefilled amount never lands on/above the host's spendable cutoff.
@@ -180,6 +184,12 @@ export default function DogecoinWallet() {
       estimatedFeeCalculated,
       SEND_MAX_SAFETY_BUFFER_SATS
     );
+  const {
+    amount: dogeAmount,
+    isMaxSelected: isDogeMax,
+    setAmount: setDogeAmount,
+    sendMax: handleSendMaxDoge,
+  } = useSendAmount(maxSendableDogeCoin());
 
   const handleOpenAddressBook = () => {
     setOpenDogeAddressBook(true);
@@ -209,10 +219,11 @@ export default function DogecoinWallet() {
   };
 
   const disableCanSendDoge = () =>
-    dogeAmount <= 0 ||
+    (!isDogeMax && dogeAmount <= 0) ||
+    (isDogeMax && (!sendFee || !canRequestMax(walletBalanceDoge))) ||
     dogeRecipient === EMPTY_STRING ||
     addressFormatError ||
-    dogeAmount > maxSendableDogeCoin();
+    (!isDogeMax && dogeAmount > maxSendableDogeCoin());
 
   const handleRecipientChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -389,52 +400,70 @@ export default function DogecoinWallet() {
     setLoadingRefreshDoge(false);
   };
 
-  const handleSendMaxDoge = () => {
-    if (maxSendableDogeCoin() <= 0) {
-      setDogeAmount(0);
-    } else {
-      setDogeAmount(maxSendableDogeCoin());
-    }
-  };
-
   const sendDogeRequest = async () => {
-    if (!dogeFeeCalculated) return;
-    // Conservative revalidation: never submit more than the safely-spendable
-    // max, even if state changed (e.g. balance refresh) after input.
-    if (dogeAmount <= 0 || dogeAmount > maxSendableDogeCoin()) {
+    setSendDogeError(EMPTY_STRING);
+    setOpenSendDogeError(false);
+    setOpenSendDogeSuccess(false);
+    if (!isDogeMax && (!Number.isFinite(dogeAmount) || dogeAmount <= 0)) {
+      setSendDogeError(t('core:message.error.amount_positive'));
       setOpenSendDogeError(true);
       return;
     }
-
+    if (
+      (isDogeMax && !canRequestMax(walletBalanceDoge)) ||
+      (!isDogeMax && dogeAmount > maxSendableDogeCoin())
+    ) {
+      setSendDogeError(
+        t('core:message.error.amount_exceeds_balance', {
+          maxAmount: maxSendableDogeCoin(),
+        })
+      );
+      setOpenSendDogeError(true);
+      return;
+    }
+    if (!dogeFeeCalculated) {
+      setSendDogeError(
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+      setOpenSendDogeError(true);
+      return;
+    }
     setOpenTxDogeSubmit(true);
     try {
       const sendRequest = await qortalRequest({
         action: 'SEND_COIN',
         coin: Coin.DOGE,
         recipient: dogeRecipient,
-        amount: dogeAmount,
+        ...(isDogeMax ? { sendMax: true } : { amount: dogeAmount }),
         fee: dogeFeeCalculated,
       });
-      if (!sendRequest?.error) {
-        setDogeAmount(0);
-        setDogeRecipient(EMPTY_STRING);
-        setDogeRecipientDisplayName(EMPTY_STRING);
-        setOpenTxDogeSubmit(false);
-        setOpenSendDogeSuccess(true);
-        setIsLoadingWalletBalanceDoge(true);
-        await timeoutDelay(TIME_SECONDS_3);
-        await getTransactionsDoge();
-      }
-    } catch (error) {
+      requireSendCoinTransactionId(
+        sendRequest,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
       setDogeAmount(0);
       setDogeRecipient(EMPTY_STRING);
       setDogeRecipientDisplayName(EMPTY_STRING);
-      setOpenTxDogeSubmit(false);
-      setOpenSendDogeError(true);
+      setOpenSendDogeSuccess(true);
       setIsLoadingWalletBalanceDoge(true);
       await timeoutDelay(TIME_SECONDS_3);
       await getTransactionsDoge();
-      console.error('ERROR SENDING DOGE', error);
+    } catch (error) {
+      const message = walletErrorMessage(
+        error,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+      setSendDogeError(message);
+      setOpenSendDogeError(true);
+      console.error('ERROR SENDING DOGE', message);
+    } finally {
+      setOpenTxDogeSubmit(false);
     }
   };
 
@@ -580,20 +609,17 @@ export default function DogecoinWallet() {
             })}
           </Alert>
         </Snackbar>
-        <Snackbar
-          open={openSendDogeError}
-          autoHideDuration={TIME_SECONDS_4}
-          onClose={handleCloseSendDogeError}
-        >
+        <Snackbar open={openSendDogeError} onClose={handleCloseSendDogeError}>
           <Alert
             onClose={handleCloseSendDogeError}
             severity="error"
             variant="filled"
             sx={{ width: '100%' }}
           >
-            {t('core:message.error.something_went_wrong', {
-              postProcess: 'capitalizeAll',
-            })}
+            {sendDogeError ||
+              t('core:message.error.something_went_wrong', {
+                postProcess: 'capitalizeFirstChar',
+              })}
           </Alert>
         </Snackbar>
         <ExternalSendForm
@@ -614,6 +640,12 @@ export default function DogecoinWallet() {
           coinLogo={coinLogoDOGE}
           feeContent={<FeeManager coin="DOGE" onChange={setInputFee} />}
           isBalanceLoading={isLoadingWalletBalanceDoge}
+          maxIsEstimate
+          maxSelected={isDogeMax}
+          isSubmitting={openTxDogeSubmit}
+          sendMaxDisabled={
+            !sendFee || !canRequestMax(walletBalanceDoge) || openTxDogeSubmit
+          }
           maxSendable={maxSendableDogeCoin()}
           onAmountChange={setDogeAmount}
           onClearRecipient={handleClearDogeRecipient}

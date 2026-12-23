@@ -61,6 +61,8 @@ import qortCoinRender from '../../assets/wallet-renders/qort-coin-render.png';
 import qortCoinIcon from '../../assets/qort.png';
 import rvnCoinRender from '../../assets/wallet-renders/rvn-coin-render.png';
 import rvnCoinIcon from '../../assets/rvn.png';
+import xmrCoinRender from '../../assets/wallet-renders/xmr-coin-render.png';
+import xmrCoinIcon from '../../assets/wallet-renders/xmr-coin-render.svg';
 import {
   copyToClipboard,
   cropString,
@@ -71,7 +73,7 @@ import {
   WalletButtons,
   WalletCard,
 } from '../../styles/page-styles';
-import { AddressBookEntry } from '../../utils/Types';
+import { AddressBookCoin, AddressBookEntry } from '../../utils/Types';
 import {
   ADDRESS_BOOK_STORAGE_EVENT,
   deleteAddress,
@@ -89,20 +91,23 @@ import {
 } from '../AddressBook/avatarPalette';
 import { useTranslation } from 'react-i18next';
 
-export type WalletCoinSymbol =
+type AddressBookCoinSymbol =
   | 'QORT'
   | 'BTC'
   | 'LTC'
   | 'DOGE'
   | 'DGB'
   | 'RVN'
-  | 'ARRR';
+  | 'ARRR'
+  | 'XMR';
+
+export type WalletCoinSymbol = AddressBookCoinSymbol;
 
 type WalletVisual = {
   accent: string;
   coinIcon: string;
   coinImage: string;
-  coinType: Coin;
+  coinType: AddressBookCoin;
   decimals: number;
   glow: string;
   glowSoft: string;
@@ -110,7 +115,7 @@ type WalletVisual = {
   symbol: WalletCoinSymbol;
 };
 
-const WALLET_VISUALS: Record<WalletCoinSymbol, WalletVisual> = {
+const WALLET_VISUALS: Record<AddressBookCoinSymbol, WalletVisual> = {
   QORT: {
     accent: '#18bdf2',
     coinIcon: qortCoinIcon,
@@ -188,12 +193,23 @@ const WALLET_VISUALS: Record<WalletCoinSymbol, WalletVisual> = {
     name: 'Pirate Chain',
     symbol: 'ARRR',
   },
+  XMR: {
+    coinType: 'XMR',
+    accent: '#f26822',
+    coinIcon: xmrCoinIcon,
+    coinImage: xmrCoinRender,
+    decimals: 12,
+    glow: 'rgba(242, 104, 34, 0.38)',
+    glowSoft: 'rgba(242, 104, 34, 0.12)',
+    name: 'Monero',
+    symbol: 'XMR' as const,
+  },
 };
 
-const getWalletVars = (visual: WalletVisual) =>
+const getWalletVars = (visual: Omit<WalletVisual, 'coinType'>) =>
   ({
     '--wallet-accent': visual.accent,
-    '--wallet-coin-image': `url(${visual.coinImage})`,
+    '--wallet-coin-image': `url("${visual.coinImage}")`,
     '--wallet-glow': visual.glow,
     '--wallet-glow-soft': visual.glowSoft,
   }) as Record<string, string>;
@@ -461,9 +477,7 @@ function ReceiveQrDialog({
           sx: {
             ...getWalletVars(visual),
             backgroundColor: (t: Theme) =>
-              t.palette.mode === 'dark'
-                ? 'rgba(3, 17, 29, 0.985)'
-                : '#ffffff',
+              t.palette.mode === 'dark' ? 'rgba(3, 17, 29, 0.985)' : '#ffffff',
             backgroundImage: (t: Theme) =>
               t.palette.mode === 'dark'
                 ? 'radial-gradient(circle at 16% 8%, color-mix(in srgb, var(--wallet-accent) 16%, transparent), transparent 34%), linear-gradient(180deg, rgba(5,24,39,0.99) 0%, rgba(3,13,23,0.995) 100%)'
@@ -498,7 +512,7 @@ function ReceiveQrDialog({
       >
         <Box
           component="img"
-          alt={`${visual.symbol} coin`}
+          alt={visual.symbol}
           src={visual.coinImage}
           sx={{
             filter: 'drop-shadow(0 0 18px var(--wallet-glow-soft))',
@@ -514,8 +528,8 @@ function ReceiveQrDialog({
               fontWeight: 800,
               letterSpacing: 0,
               lineHeight: 1.1,
-          }}
-        >
+            }}
+          >
             {t('core:wallet.receive_symbol', { symbol: visual.symbol })}
           </Typography>
           <Typography
@@ -527,7 +541,7 @@ function ReceiveQrDialog({
               mt: 0.35,
             }}
           >
-            {visual.name} address
+            {t('core:wallet.coin_address', { coin: visual.name })}
           </Typography>
         </Box>
         <IconButton
@@ -703,7 +717,9 @@ type WalletSummaryCardProps = {
   balance?: unknown;
   balanceDecimals?: number;
   balanceError?: string | null;
+  balanceDetails?: ReactNode;
   coin: WalletCoinSymbol;
+  formattedBalance?: string;
   copyAddressLabel?: string;
   hideReceiveLabel?: string;
   isBalanceLoading?: boolean;
@@ -720,8 +736,10 @@ export function WalletSummaryCard({
   balance,
   balanceDecimals,
   balanceError,
+  balanceDetails,
   coin,
   copyAddressLabel,
+  formattedBalance,
   hideReceiveLabel,
   isBalanceLoading,
   noAddressLabel,
@@ -736,12 +754,12 @@ export function WalletSummaryCard({
   const displayCopyAddressLabel =
     copyAddressLabel ??
     t('core:action.copy_address', { postProcess: 'capitalizeFirstChar' });
-  const displayHideReceiveLabel =
-    hideReceiveLabel ?? t('core:wallet.hide_qr');
+  const displayHideReceiveLabel = hideReceiveLabel ?? t('core:wallet.hide_qr');
   const displayNoAddressLabel =
     noAddressLabel ?? t('core:wallet.no_address_available');
   const displayReceiveLabel =
-    receiveLabel ?? t('core:wallet.receive', { postProcess: 'capitalizeFirstChar' });
+    receiveLabel ??
+    t('core:wallet.receive', { postProcess: 'capitalizeFirstChar' });
   const displaySendLabel =
     sendLabel ?? t('core:action.send', { postProcess: 'capitalizeFirstChar' });
   const addressLabel = address || displayNoAddressLabel;
@@ -750,16 +768,16 @@ export function WalletSummaryCard({
     isBalanceLoading,
     balanceError
   );
-  const stableFormattedBalance = formatWalletDisplayAmount(
-    balance,
-    visual.symbol,
-    balanceDecimals
-  );
-  const displayFormattedBalance = formatWalletDisplayAmount(
-    animatedBalance ?? balance,
-    visual.symbol,
-    balanceDecimals
-  );
+  const stableFormattedBalance =
+    formattedBalance ??
+    formatWalletDisplayAmount(balance, visual.symbol, balanceDecimals);
+  const displayFormattedBalance =
+    formattedBalance ??
+    formatWalletDisplayAmount(
+      animatedBalance ?? balance,
+      visual.symbol,
+      balanceDecimals
+    );
   const balanceAmount = displayFormattedBalance.endsWith(` ${visual.symbol}`)
     ? displayFormattedBalance.slice(0, -(visual.symbol.length + 1))
     : displayFormattedBalance;
@@ -918,7 +936,7 @@ export function WalletSummaryCard({
                   lineHeight: 1.05,
                 }}
               >
-                {visual.name} Wallet
+                {t('core:wallet.coin_wallet', { coin: visual.name })}
               </Typography>
               <VerifiedRounded
                 sx={{
@@ -1002,6 +1020,7 @@ export function WalletSummaryCard({
                 </>
               )}
             </Typography>
+            {balanceDetails}
           </Box>
         </Box>
 
@@ -1083,7 +1102,9 @@ export function WalletSummaryCard({
             <WalletButtons
               variant="contained"
               startIcon={<NorthEast />}
-              aria-label={`Send ${visual.symbol}`}
+              aria-label={t('core:wallet.send_symbol', {
+                symbol: visual.symbol,
+              })}
               onClick={onSend}
               sx={{
                 background: (t) =>
@@ -1175,9 +1196,10 @@ type ReceiveQrPanelProps = {
 export function ReceiveQrPanel({
   address,
   coin,
-  downloadLabel = 'Download',
+  downloadLabel,
   onQrClick,
 }: ReceiveQrPanelProps) {
+  const { t } = useTranslation(['core']);
   const visual = WALLET_VISUALS[coin];
   const qrRef = useRef<HTMLDivElement | null>(null);
   const value = address ?? '';
@@ -1218,12 +1240,14 @@ export function ReceiveQrPanel({
     >
       <Box sx={{ textAlign: 'center', width: '100%' }}>
         <Typography sx={{ fontSize: 15, fontWeight: 700, mb: 1.25 }}>
-          Receive {visual.symbol}
+          {t('core:wallet.receive_symbol', { symbol: visual.symbol })}
         </Typography>
         <Box
           component="button"
           type="button"
-          aria-label={`Show ${visual.symbol} receive QR code`}
+          aria-label={t('core:wallet.show_receive_qr', {
+            symbol: visual.symbol,
+          })}
           onClick={onQrClick}
           sx={{
             appearance: 'none',
@@ -1273,7 +1297,7 @@ export function ReceiveQrPanel({
           </Box>
         </Box>
         <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1.25 }}>
-          Scan to receive
+          {t('core:wallet.scan_receive')}
         </Typography>
         <Box
           sx={{
@@ -1288,7 +1312,7 @@ export function ReceiveQrPanel({
             startIcon={<FileDownloadOutlined />}
             variant="outlined"
           >
-            {downloadLabel}
+            {downloadLabel ?? t('core:wallet.download')}
           </Button>
         </Box>
       </Box>
@@ -1297,7 +1321,7 @@ export function ReceiveQrPanel({
 }
 
 type WalletAddressBookPanelProps = {
-  coin: WalletCoinSymbol;
+  coin: AddressBookCoinSymbol;
   onAddContact: () => void;
   onAddressBookChange?: () => void;
   onSelectAddress: (address: string, name: string) => void;
@@ -3190,18 +3214,20 @@ type WalletWorkspaceProps = {
   balance?: unknown;
   balanceDecimals?: number;
   balanceError?: string | null;
+  balanceDetails?: ReactNode;
   children?: ReactNode;
-  coin: WalletCoinSymbol;
+  formattedBalance?: string;
   isBalanceLoading?: boolean;
   noAddressLabel?: string;
-  onAddContact: () => void;
   onAddressBookChange?: () => void;
-  onSelectAddress: (address: string, name: string) => void;
   onSend: () => void;
   onToggleReceive: () => void;
   receiveOpen: boolean;
   rightColumnAfter?: ReactNode;
   transactions: ReactNode;
+  coin: AddressBookCoinSymbol;
+  onAddContact: () => void;
+  onSelectAddress: (address: string, name: string) => void;
 };
 
 export function WalletWorkspace({
@@ -3210,8 +3236,10 @@ export function WalletWorkspace({
   balance,
   balanceDecimals,
   balanceError,
+  balanceDetails,
   children,
   coin,
+  formattedBalance,
   isBalanceLoading,
   noAddressLabel,
   onAddContact,
@@ -3315,7 +3343,9 @@ export function WalletWorkspace({
           balance={balance}
           balanceDecimals={balanceDecimals}
           balanceError={balanceError}
+          balanceDetails={balanceDetails}
           coin={coin}
+          formattedBalance={formattedBalance}
           isBalanceLoading={isBalanceLoading}
           noAddressLabel={noAddressLabel}
           onSend={onSend}
@@ -3381,7 +3411,7 @@ export function WalletWorkspace({
             // Shown only when the panels measurably fit beside the main content
             // (see showSidePanels); otherwise they are hidden so they never
             // overlap the wallet and transaction content.
-            display: showSidePanels ? 'block' : 'none',
+            display: coin === 'XMR' || showSidePanels ? 'block' : 'none',
             position: 'relative',
             zIndex: 1,
           }}

@@ -2,6 +2,90 @@
 
 All notable changes to Q-Wallets will be documented in this file.
 
+## [1.4.1-xmr.1] - 2026-12-23
+
+### Fixed
+
+- Explain when Hub returns an empty XMR wallet. If the first status check fails, keep Connect available and wait for an explicit retry before polling.
+
+## [1.4.0] - 2026-12-19
+
+### Added
+
+- Open Monero stagenet in the XMR wallet using a compatible Hub and Core. The wallet displays a receive QR code, offers a faucet link and shows available, locked and total balances. XMR sends use unlocked funds and reserve the selected fee limit.
+- Save XMR contacts in the address book and review transaction amounts, fees and confirmations in wallet history.
+
+### Fixed
+
+- Send Max asks Hub to calculate the final spendable amount for BTC, LTC, DOGE, DGB and RVN. ARRR uses its spendable balance. QORT refreshes the network fee before handing off a payment.
+- Keep the last successful ARRR transaction history visible when a refresh fails, and show a warning so you can retry.
+
+## [1.3.11] - 2026-11-16
+
+### Fixed
+
+- Show the wallet host's send error for BTC, LTC, DOGE, DGB and RVN, and keep it visible until dismissed. Preserve the recipient, amount and fee after a failed send so the payment can be reviewed.
+- Treat returned error objects and missing or malformed transaction IDs as failures instead of reporting success. Close the submitting dialog consistently; payment submission is never retried automatically.
+- Redact extended private keys from displayed wallet errors.
+
+### Verification
+
+- Cover rejected and returned host errors across all five wallets, retained payment drafts, malformed send acknowledgements, transaction ID formats and error redaction.
+
+## [1.3.10] - 2026-11-03
+
+### Fixed
+
+- Keep refreshing incomplete ARRR recipients while the wallet is open instead of stopping after one follow-up. Refresh quietly, back off from 5 seconds to at most once per minute when nothing changes, and stop when details are complete or the wallet session ends.
+- Preserve usable history after failed follow-up requests and let manual refresh finish independently of background recipient recovery. Private incoming senders do not trigger recipient polling; only unresolved outputs do.
+- Full progress also requires Core's recipient scheduling fix so failed or slow lookups cannot starve older transactions. Recoverable outgoing recipients can be filled in; shielded incoming sender identities are not exposed by this mechanism.
+
+### Verification
+
+- Cover delayed recovery beyond the first follow-up, transient failures, capped polling and cleanup, private senders, and manual refresh during recovery.
+
+## [1.3.9] - 2026-11-03
+
+### Fixed
+
+- ARRR automatically retries interrupted startup requests, including sync status and wallet-address loading, so a temporary host or Core connection failure no longer requires switching coins. Retry remains available before the first balance loads.
+- Bound wallet read waits, pace failed requests, and stop obsolete polling and refresh work when leaving ARRR, changing accounts, retrying or selecting a server. Keep one balance poller per wallet session and retry failed initial balance and server-info reads.
+- Preserve the existing transaction-history retry and recipient enrichment, and cancel their pending follow-ups when the wallet session ends. Payment submission is never retried automatically.
+- Translate the ARRR connection card, Retry action and empty transaction message using all supported languages.
+
+### Verification
+
+- Added component regressions for rejected, malformed, busy and stalled startup requests; late responses; initial data failures; account changes; Retry; gateway handling; and timer cleanup under React Strict Mode.
+
+## [1.3.8] - 2026-11-03
+
+### Fixed
+
+- Send Max now follows changes to the selected fee and wallet balance until the amount is edited manually, across all seven wallets.
+- BTC, LTC and DOGE fee estimates and submissions use the same supported whole-satoshi-per-byte rate, including low and custom publisher rates. Send Max waits for a valid fee instead of reserving zero while fees load.
+- DGB and RVN keep their default fee when opening a send dialog from the Address Book and reserve the selected slider fee consistently.
+- DGB and RVN fee slider changes preserve the amount selection, allowing Max to recalculate and keeping manually entered amounts intact.
+- Retry transient ARRR transaction-history requests once, and refresh incomplete recipient details after displaying the available history. Payment submission is not retried.
+
+### Verification
+
+- Added coverage for fee units, low and custom rates, Send Max updates and manual amount overrides.
+- Added wallet-level checks for amount and fee submission across all seven wallets, balance refreshes and send-dialog resets.
+
+## [1.3.7] - 2026-10-28
+
+### Fixed
+
+- Show the wallet host's actual ARRR send error instead of replacing every failure with a generic message. Keep failed-transfer details available for review and leave the error visible until dismissed.
+- Handle returned error objects as failures and close the submitting dialog consistently. Report recipient-validation failures separately and preserve the draft when sending fails. No automatic payment retry is performed.
+
+## [1.3.6] - 2026-10-28
+
+### Fixed
+
+- Validate ARRR transfer recipients and Address Book entries through the selected Core, accepting supported shielded addresses such as Ironwood without hardcoded prefix or length rules. Remove the 78-character transfer-field limit that truncated Ironwood addresses.
+- Keep ARRR sending and contact saving disabled while address validation is pending or unavailable. Show translated validation status, ignore obsolete responses, and check the recipient again before handing a payment to the wallet host. Requires Core's `/crosschain/arrr/validateaddress` endpoint.
+
 ## [1.3.5] - 2026-08-09
 
 ### Fixed
@@ -47,10 +131,10 @@ All notable changes to Q-Wallets will be documented in this file.
 
 - All coin send pages (ARRR, BTC, DGB, DOGE, LTC, QORT, RVN) refactored to use the shared `calculateMaxSendable` utility
 
-### Tests
+### Verification
 
-- Added tests for `calculateMaxSendable`
-- Expanded address validation tests covering BTC/DGB Bech32 charset and length cases
+- Added checks for `calculateMaxSendable`
+- Expanded address validation checks covering BTC/DGB Bech32 charset and length cases
 
 ## [1.3.2] - 2026-03-06
 
@@ -60,9 +144,9 @@ All notable changes to Q-Wallets will be documented in this file.
 - TypeScript build errors for MUI v7 compatibility: replaced removed named exports (`SlideProps`, `TooltipProps`, `TransitionProps`, `SnackbarCloseReason`, `ToggleButtonGroupProps`) with `ComponentProps<typeof ...>` equivalents or local type definitions; added explicit `Theme` typing to `styled()` callbacks.
 - `NumericFormat` forwarded MUI props no longer cause TypeScript errors.
 
-### Tests
+### Verification
 
-- Added 4 tests covering the QDN coinType mismatch scenario.
+- Added 4 checks covering the QDN coinType mismatch scenario.
 
 ## [1.3.1] - 2026-02-27
 
@@ -74,11 +158,11 @@ All notable changes to Q-Wallets will be documented in this file.
 ### Changed
 
 - Release workflow now fails with a clear message if the release version already exists, instead of silently deleting it
-- Removed push trigger from npm tests workflow
+- Removed push trigger from automated verification workflow
 
-### Tests
+### Verification
 
-- Added tests covering the QDN address book hash-comparison sync bugfix
+- Added checks covering the QDN address book hash-comparison sync bugfix
 
 ## [1.3.0] - 2026-01-23
 
@@ -89,7 +173,7 @@ All notable changes to Q-Wallets will be documented in this file.
 - Double-click to copy address or add name to address book
 - Validation functions for all coin addresses
 - `maxSendable` functions for all supported coins (ARRR, BTC, DOGE, LTC, RVN, DGB)
-- Tests for LTC validation
+- Checks for LTC validation
 - New translations for address book
 - Add CHANGELOG.md file
 - Display changelog in a dialog

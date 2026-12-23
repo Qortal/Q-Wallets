@@ -1,3 +1,7 @@
+import { walletErrorMessage } from '../../utils/walletErrorMessage';
+import { requireSendCoinTransactionId } from '../../utils/sendCoinResult';
+import { calculateSendFee } from '../../utils/sendFee';
+import { useSendAmount } from '../../hooks/useSendAmount';
 import {
   ChangeEvent,
   MouseEvent,
@@ -28,7 +32,6 @@ import { FeeManager } from '../../components/FeeManager';
 import { useTranslation } from 'react-i18next';
 import {
   BTC_FEE,
-  DECIMAL_ROUND_UP,
   EMPTY_STRING,
   SEND_MAX_SAFETY_BUFFER_SATS,
   TIME_MINUTES_3,
@@ -45,7 +48,7 @@ import {
 } from '../../styles/page-styles';
 import { Coin } from 'qapp-core';
 import { validateBtcAddress } from '../../utils/addressValidation';
-import { calculateMaxSendable } from '../../utils/maxSendable';
+import { calculateMaxSendable, canRequestMax } from '../../utils/maxSendable';
 import { AddressBookDialog } from '../../components/AddressBook/AddressBookDialog';
 import {
   WalletExternalTransactionsList,
@@ -151,7 +154,6 @@ export default function BitcoinWallet() {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [copyBtcTxHash, setCopyBtcTxHash] = useState(EMPTY_STRING);
   const [openBtcSend, setOpenBtcSend] = useState(false);
-  const [btcAmount, setBtcAmount] = useState<number>(0);
   const [btcRecipient, setBtcRecipient] = useState(EMPTY_STRING);
   const [btcRecipientDisplayName, setBtcRecipientDisplayName] =
     useState(EMPTY_STRING);
@@ -160,6 +162,7 @@ export default function BitcoinWallet() {
   const [openTxBtcSubmit, setOpenTxBtcSubmit] = useState(false);
   const [openSendBtcSuccess, setOpenSendBtcSuccess] = useState(false);
   const [openSendBtcError, setOpenSendBtcError] = useState(false);
+  const [sendBtcError, setSendBtcError] = useState(EMPTY_STRING);
   const [openBtcAddressBook, setOpenBtcAddressBook] = useState(false);
   const [receivePanelOpen, setReceivePanelOpen] = useState(false);
   const [inputFee, setInputFee] = useState(0);
@@ -167,8 +170,9 @@ export default function BitcoinWallet() {
   const [walletBalanceError, setWalletBalanceError] = useState<string | null>(
     null
   );
-  const btcFeeCalculated = +(+inputFee / 1000 / 1e8).toFixed(DECIMAL_ROUND_UP);
-  const estimatedFeeCalculated = +btcFeeCalculated * BTC_FEE;
+  const sendFee = calculateSendFee(inputFee, BTC_FEE);
+  const btcFeeCalculated = sendFee?.feePerByte ?? 0;
+  const estimatedFeeCalculated = sendFee?.estimatedFee ?? NaN;
 
   // Safely-spendable max: integer-satoshi math plus a small safety buffer so
   // the prefilled amount never lands on/above the host's spendable cutoff.
@@ -178,6 +182,12 @@ export default function BitcoinWallet() {
       estimatedFeeCalculated,
       SEND_MAX_SAFETY_BUFFER_SATS
     );
+  const {
+    amount: btcAmount,
+    isMaxSelected: isBtcMax,
+    setAmount: setBtcAmount,
+    sendMax: handleSendMaxBtc,
+  } = useSendAmount(maxSendableBtcCoin());
 
   const handleOpenAddressBook = () => {
     setOpenBtcAddressBook(true);
@@ -209,10 +219,11 @@ export default function BitcoinWallet() {
   };
 
   const disableCanSendBtc = () =>
-    btcAmount <= 0 ||
+    (!isBtcMax && btcAmount <= 0) ||
+    (isBtcMax && (!sendFee || !canRequestMax(walletBalanceBtc))) ||
     btcRecipient === EMPTY_STRING ||
     addressFormatError ||
-    btcAmount > maxSendableBtcCoin();
+    (!isBtcMax && btcAmount > maxSendableBtcCoin());
 
   const handleRecipientChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -390,19 +401,33 @@ export default function BitcoinWallet() {
     setLoadingRefreshBtc(false);
   };
 
-  const handleSendMaxBtc = () => {
-    if (maxSendableBtcCoin() <= 0) {
-      setBtcAmount(0);
-    } else {
-      setBtcAmount(maxSendableBtcCoin());
-    }
-  };
-
   const sendBtcRequest = async () => {
-    if (!btcFeeCalculated) return;
-    // Conservative revalidation: never submit more than the safely-spendable
-    // max, even if state changed (e.g. balance refresh) after input.
-    if (btcAmount <= 0 || btcAmount > maxSendableBtcCoin()) {
+    setSendBtcError(EMPTY_STRING);
+    setOpenSendBtcError(false);
+    setOpenSendBtcSuccess(false);
+    if (!isBtcMax && (!Number.isFinite(btcAmount) || btcAmount <= 0)) {
+      setSendBtcError(t('core:message.error.amount_positive'));
+      setOpenSendBtcError(true);
+      return;
+    }
+    if (
+      (isBtcMax && !canRequestMax(walletBalanceBtc)) ||
+      (!isBtcMax && btcAmount > maxSendableBtcCoin())
+    ) {
+      setSendBtcError(
+        t('core:message.error.amount_exceeds_balance', {
+          maxAmount: maxSendableBtcCoin(),
+        })
+      );
+      setOpenSendBtcError(true);
+      return;
+    }
+    if (!btcFeeCalculated) {
+      setSendBtcError(
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
       setOpenSendBtcError(true);
       return;
     }
@@ -412,29 +437,34 @@ export default function BitcoinWallet() {
         action: 'SEND_COIN',
         coin: Coin.BTC,
         recipient: btcRecipient,
-        amount: btcAmount,
+        ...(isBtcMax ? { sendMax: true } : { amount: btcAmount }),
         fee: btcFeeCalculated,
       });
-      if (!sendRequest?.error) {
-        setBtcAmount(0);
-        setBtcRecipient(EMPTY_STRING);
-        setBtcRecipientDisplayName(EMPTY_STRING);
-        setOpenTxBtcSubmit(false);
-        setOpenSendBtcSuccess(true);
-        setIsLoadingWalletBalanceBtc(true);
-        await timeoutDelay(TIME_SECONDS_3);
-        await getTransactionsBtc();
-      }
-    } catch (error) {
+      requireSendCoinTransactionId(
+        sendRequest,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
       setBtcAmount(0);
       setBtcRecipient(EMPTY_STRING);
       setBtcRecipientDisplayName(EMPTY_STRING);
-      setOpenTxBtcSubmit(false);
-      setOpenSendBtcError(true);
+      setOpenSendBtcSuccess(true);
       setIsLoadingWalletBalanceBtc(true);
       await timeoutDelay(TIME_SECONDS_3);
-      getTransactionsBtc();
-      console.error('ERROR SENDING BTC', error);
+      await getTransactionsBtc();
+    } catch (error) {
+      const message = walletErrorMessage(
+        error,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+      setSendBtcError(message);
+      setOpenSendBtcError(true);
+      console.error('ERROR SENDING BTC', message);
+    } finally {
+      setOpenTxBtcSubmit(false);
     }
   };
 
@@ -580,20 +610,17 @@ export default function BitcoinWallet() {
             })}
           </Alert>
         </Snackbar>
-        <Snackbar
-          open={openSendBtcError}
-          autoHideDuration={TIME_SECONDS_4}
-          onClose={handleCloseSendBtcError}
-        >
+        <Snackbar open={openSendBtcError} onClose={handleCloseSendBtcError}>
           <Alert
             onClose={handleCloseSendBtcError}
             severity="error"
             variant="filled"
             sx={{ width: '100%' }}
           >
-            {t('core:message.error.something_went_wrong', {
-              postProcess: 'capitalizeAll',
-            })}
+            {sendBtcError ||
+              t('core:message.error.something_went_wrong', {
+                postProcess: 'capitalizeFirstChar',
+              })}
           </Alert>
         </Snackbar>
         <ExternalSendForm
@@ -614,6 +641,12 @@ export default function BitcoinWallet() {
           coinLogo={coinLogoBTC}
           feeContent={<FeeManager coin="BTC" onChange={setInputFee} />}
           isBalanceLoading={isLoadingWalletBalanceBtc}
+          maxIsEstimate
+          maxSelected={isBtcMax}
+          isSubmitting={openTxBtcSubmit}
+          sendMaxDisabled={
+            !sendFee || !canRequestMax(walletBalanceBtc) || openTxBtcSubmit
+          }
           maxSendable={maxSendableBtcCoin()}
           onAmountChange={setBtcAmount}
           onClearRecipient={handleClearBtcRecipient}

@@ -19,8 +19,21 @@ Q-Wallets is your gateway to managing multiple cryptocurrencies on the Qortal ne
 - **Digibyte (DGB)** - Fast and secure digital currency
 - **Ravencoin (RVN)** - Asset creation and transfer platform
 - **Pirate Chain (ARRR)** - Privacy-focused with shielded addresses
+- **Monero (XMR, stagenet testing)** - Local scanning and approved payments through the matching desktop Qortal Hub build
+
+The `xmr-support` branch includes a dedicated `npm run build:testing` package for
+**Q-Wallets-TESTING**. It requires the matching Hub wallet engine and Core network
+selector. See the [stagenet testing and recovery guide](docs/xmr-testing.md).
+XMR mainnet spending and QORT/XMR swaps are not enabled in this release.
 
 ### Key Features
+
+#### Send Max compatibility
+
+Use a Hub build that supports `sendMax` for BTC, LTC, DOGE, DGB and RVN and
+`verified` balances for ARRR. Older builds may reject Max or count pending ARRR
+as available. You can enter a fixed amount manually. Q-Wallets never resubmits
+a rejected payment automatically.
 
 #### Wallet Management
 
@@ -42,6 +55,7 @@ Q-Wallets is your gateway to managing multiple cryptocurrencies on the Qortal ne
 - **Custom Fees** - Set your own fee for advanced users
 - **Multiple Sources** - Fetches fee estimates from decentralized publishers
 - **Real-Time Updates** - Current network fee recommendations
+- **Send Max** - Keeps the maximum amount in step with fee and balance changes until you edit it manually. External wallets reserve an estimated network fee and a small safety margin, so a small balance may remain after sending.
 
 #### User Experience
 

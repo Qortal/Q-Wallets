@@ -1,3 +1,7 @@
+import { walletErrorMessage } from '../../utils/walletErrorMessage';
+import { requireSendCoinTransactionId } from '../../utils/sendCoinResult';
+import { calculateSendFee } from '../../utils/sendFee';
+import { useSendAmount } from '../../hooks/useSendAmount';
 import {
   ChangeEvent,
   MouseEvent,
@@ -26,7 +30,6 @@ import {
 import coinLogoLTC from '../../assets/ltc.png';
 import { useTranslation } from 'react-i18next';
 import {
-  DECIMAL_ROUND_UP,
   EMPTY_STRING,
   LTC_FEE,
   SEND_MAX_SAFETY_BUFFER_SATS,
@@ -45,7 +48,7 @@ import {
 import { FeeManager } from '../../components/FeeManager';
 import { Coin } from 'qapp-core';
 import { validateLtcAddress } from '../../utils/addressValidation';
-import { calculateMaxSendable } from '../../utils/maxSendable';
+import { calculateMaxSendable, canRequestMax } from '../../utils/maxSendable';
 import { AddressBookDialog } from '../../components/AddressBook/AddressBookDialog';
 import {
   WalletExternalTransactionsList,
@@ -151,7 +154,6 @@ export default function LitecoinWallet() {
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [copyLtcTxHash, setCopyLtcTxHash] = useState(EMPTY_STRING);
   const [openLtcSend, setOpenLtcSend] = useState(false);
-  const [ltcAmount, setLtcAmount] = useState<number>(0);
   const [ltcRecipient, setLtcRecipient] = useState(EMPTY_STRING);
   const [ltcRecipientDisplayName, setLtcRecipientDisplayName] =
     useState(EMPTY_STRING);
@@ -160,6 +162,7 @@ export default function LitecoinWallet() {
   const [openTxLtcSubmit, setOpenTxLtcSubmit] = useState(false);
   const [openSendLtcSuccess, setOpenSendLtcSuccess] = useState(false);
   const [openSendLtcError, setOpenSendLtcError] = useState(false);
+  const [sendLtcError, setSendLtcError] = useState(EMPTY_STRING);
   const [openLtcAddressBook, setOpenLtcAddressBook] = useState(false);
   const [receivePanelOpen, setReceivePanelOpen] = useState(false);
   const [inputFee, setInputFee] = useState(0);
@@ -168,8 +171,9 @@ export default function LitecoinWallet() {
     null
   );
 
-  const ltcFeeCalculated = +(+inputFee / 1000 / 1e8).toFixed(DECIMAL_ROUND_UP);
-  const estimatedFeeCalculated = +ltcFeeCalculated * LTC_FEE;
+  const sendFee = calculateSendFee(inputFee, LTC_FEE);
+  const ltcFeeCalculated = sendFee?.feePerByte ?? 0;
+  const estimatedFeeCalculated = sendFee?.estimatedFee ?? NaN;
 
   // Safely-spendable max: integer-satoshi math plus a small safety buffer so
   // the prefilled amount never lands on/above the host's spendable cutoff.
@@ -179,6 +183,12 @@ export default function LitecoinWallet() {
       estimatedFeeCalculated,
       SEND_MAX_SAFETY_BUFFER_SATS
     );
+  const {
+    amount: ltcAmount,
+    isMaxSelected: isLtcMax,
+    setAmount: setLtcAmount,
+    sendMax: handleSendMaxLtc,
+  } = useSendAmount(maxSendableLtcCoin());
 
   const handleOpenAddressBook = () => {
     setOpenLtcAddressBook(true);
@@ -212,10 +222,11 @@ export default function LitecoinWallet() {
   };
 
   const disableCanSendLtc = () =>
-    ltcAmount <= 0 ||
+    (!isLtcMax && ltcAmount <= 0) ||
+    (isLtcMax && (!sendFee || !canRequestMax(walletBalanceLtc))) ||
     ltcRecipient === EMPTY_STRING ||
     addressFormatError ||
-    ltcAmount > maxSendableLtcCoin();
+    (!isLtcMax && ltcAmount > maxSendableLtcCoin());
 
   const handleRecipientChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -394,52 +405,70 @@ export default function LitecoinWallet() {
     setLoadingRefreshLtc(false);
   };
 
-  const handleSendMaxLtc = () => {
-    if (maxSendableLtcCoin() <= 0) {
-      setLtcAmount(0);
-    } else {
-      setLtcAmount(maxSendableLtcCoin());
-    }
-  };
-
   const sendLtcRequest = async () => {
-    if (!ltcFeeCalculated) return;
-    // Conservative revalidation: never submit more than the safely-spendable
-    // max, even if state changed (e.g. balance refresh) after input.
-    if (ltcAmount <= 0 || ltcAmount > maxSendableLtcCoin()) {
+    setSendLtcError(EMPTY_STRING);
+    setOpenSendLtcError(false);
+    setOpenSendLtcSuccess(false);
+    if (!isLtcMax && (!Number.isFinite(ltcAmount) || ltcAmount <= 0)) {
+      setSendLtcError(t('core:message.error.amount_positive'));
+      setOpenSendLtcError(true);
+      return;
+    }
+    if (
+      (isLtcMax && !canRequestMax(walletBalanceLtc)) ||
+      (!isLtcMax && ltcAmount > maxSendableLtcCoin())
+    ) {
+      setSendLtcError(
+        t('core:message.error.amount_exceeds_balance', {
+          maxAmount: maxSendableLtcCoin(),
+        })
+      );
+      setOpenSendLtcError(true);
+      return;
+    }
+    if (!ltcFeeCalculated) {
+      setSendLtcError(
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
       setOpenSendLtcError(true);
       return;
     }
     setOpenTxLtcSubmit(true);
-
     try {
       const sendRequest = await qortalRequest({
         action: 'SEND_COIN',
         coin: Coin.LTC,
         recipient: ltcRecipient,
-        amount: ltcAmount,
+        ...(isLtcMax ? { sendMax: true } : { amount: ltcAmount }),
         fee: ltcFeeCalculated,
       });
-      if (!sendRequest?.error) {
-        setLtcAmount(0);
-        setLtcRecipient(EMPTY_STRING);
-        setLtcRecipientDisplayName(EMPTY_STRING);
-        setOpenTxLtcSubmit(false);
-        setOpenSendLtcSuccess(true);
-        setIsLoadingWalletBalanceLtc(true);
-        await timeoutDelay(TIME_SECONDS_3);
-        await getTransactionsLtc();
-      }
-    } catch (error) {
+      requireSendCoinTransactionId(
+        sendRequest,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
       setLtcAmount(0);
       setLtcRecipient(EMPTY_STRING);
       setLtcRecipientDisplayName(EMPTY_STRING);
-      setOpenTxLtcSubmit(false);
-      setOpenSendLtcError(true);
+      setOpenSendLtcSuccess(true);
       setIsLoadingWalletBalanceLtc(true);
       await timeoutDelay(TIME_SECONDS_3);
       await getTransactionsLtc();
-      console.error('ERROR SENDING LTC', error);
+    } catch (error) {
+      const message = walletErrorMessage(
+        error,
+        t('core:message.error.something_went_wrong', {
+          postProcess: 'capitalizeFirstChar',
+        })
+      );
+      setSendLtcError(message);
+      setOpenSendLtcError(true);
+      console.error('ERROR SENDING LTC', message);
+    } finally {
+      setOpenTxLtcSubmit(false);
     }
   };
 
@@ -585,20 +614,17 @@ export default function LitecoinWallet() {
             })}
           </Alert>
         </Snackbar>
-        <Snackbar
-          open={openSendLtcError}
-          autoHideDuration={TIME_SECONDS_4}
-          onClose={handleCloseSendLtcError}
-        >
+        <Snackbar open={openSendLtcError} onClose={handleCloseSendLtcError}>
           <Alert
             onClose={handleCloseSendLtcError}
             severity="error"
             variant="filled"
             sx={{ width: '100%' }}
           >
-            {t('core:message.error.something_went_wrong', {
-              postProcess: 'capitalizeAll',
-            })}
+            {sendLtcError ||
+              t('core:message.error.something_went_wrong', {
+                postProcess: 'capitalizeFirstChar',
+              })}
           </Alert>
         </Snackbar>
         <ExternalSendForm
@@ -619,6 +645,12 @@ export default function LitecoinWallet() {
           coinLogo={coinLogoLTC}
           feeContent={<FeeManager coin="LTC" onChange={setInputFee} />}
           isBalanceLoading={isLoadingWalletBalanceLtc}
+          maxIsEstimate
+          maxSelected={isLtcMax}
+          isSubmitting={openTxLtcSubmit}
+          sendMaxDisabled={
+            !sendFee || !canRequestMax(walletBalanceLtc) || openTxLtcSubmit
+          }
           maxSendable={maxSendableLtcCoin()}
           onAmountChange={setLtcAmount}
           onClearRecipient={handleClearLtcRecipient}

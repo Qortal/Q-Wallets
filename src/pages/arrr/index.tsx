@@ -1,3 +1,4 @@
+import { useSendAmount } from '../../hooks/useSendAmount';
 import WalletContext from '../../contexts/walletContext';
 import { copyToClipboard, timeoutDelay } from '../../common/functions';
 import { AddressBookDialog } from '../../components/AddressBook/AddressBookDialog';
@@ -41,7 +42,6 @@ import {
   MouseEvent,
   SyntheticEvent,
   useContext,
-  useEffect,
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -49,13 +49,9 @@ import {
   ARRR_FEE,
   EMPTY_STRING,
   SEND_MAX_SAFETY_BUFFER_SATS,
-  TIME_MINUTES_2,
-  TIME_MINUTES_3,
-  TIME_MINUTES_5,
   TIME_SECONDS_2,
   TIME_SECONDS_3,
   TIME_SECONDS_4,
-  TIME_SECONDS_5,
 } from '../../common/constants';
 import {
   LightwalletDialog,
@@ -72,6 +68,9 @@ import {
   sendCoinDialogPaperSx,
 } from '../../components/ExternalSendForm';
 import { calculateMaxSendable } from '../../utils/maxSendable';
+import { useArrrAddressValidation } from '../../hooks/useArrrAddressValidation';
+import { walletErrorMessage } from '../../utils/walletErrorMessage';
+import { useArrrWalletData } from '../../hooks/useArrrWalletData';
 
 interface TablePaginationActionsProps {
   count: number;
@@ -153,51 +152,64 @@ function TablePaginationActions(props: TablePaginationActionsProps) {
 
 export default function PirateWallet() {
   const { t } = useTranslation(['core']);
-  const { isUsingGateway } = useContext(WalletContext);
-  const [isSynced, setIsSynced] = useState(false);
-  const [syncStatus, setSyncStatus] = useState(EMPTY_STRING);
-  const [walletInfoArrr, setWalletInfoArrr] = useState<any>({});
-  const [walletBalanceArrr, setWalletBalanceArrr] = useState<any>(0);
-  const [_isLoadingWalletInfoArrr, setIsLoadingWalletInfoArrr] =
-    useState<boolean>(true);
-  const [isLoadingWalletBalanceArrr, setIsLoadingWalletBalanceArrr] =
-    useState<boolean>(true);
-  const [allLightwalletServersArrr, setAllLightwalletServersArrr] =
-    useState<any>([]);
-  const [currentLightwalletServerArrr, setCurrentLightwalletServerArrr] =
-    useState<any>([]);
-  const [_changeServer, setChangeServer] = useState(false);
+  const { isUsingGateway, address: account } = useContext(WalletContext);
+  const {
+    isSynced,
+    syncStatus,
+    walletInfo: walletInfoArrr,
+    balance: walletBalanceArrr,
+    isBalanceLoading: isLoadingWalletBalanceArrr,
+    servers: allLightwalletServersArrr,
+    transactions: transactionsArrr,
+    historyUnavailable,
+    isTransactionsLoading: isLoadingArrrTransactions,
+    retry: handleRetry,
+    refreshBalance: getWalletBalanceArrr,
+    refreshServers: getLightwalletServersArrr,
+    refreshTransactions: getTransactionsArrr,
+  } = useArrrWalletData(!isUsingGateway, account);
+  const currentLightwalletServerArrr = allLightwalletServersArrr.filter(
+    (server) => server.isCurrent
+  );
   const [arrrMemo, setArrrMemo] = useState(EMPTY_STRING);
-  const [transactionsArrr, setTransactionsArrr] = useState<any>([]);
-  const [isLoadingArrrTransactions, setIsLoadingArrrTransactions] =
-    useState<boolean>(true);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [copyArrrTxHash, setCopyArrrTxHash] = useState(EMPTY_STRING);
   const [openArrrLightwallet, setOpenArrrLightwallet] = useState(false);
   const [openArrrServerChange, setOpenArrrServerChange] = useState(false);
   const [openArrrSend, setOpenArrrSend] = useState(false);
-  const [arrrAmount, setArrrAmount] = useState<number>(0);
   const [arrrRecipient, setArrrRecipient] = useState(EMPTY_STRING);
   const [arrrRecipientDisplayName, setArrrRecipientDisplayName] =
     useState(EMPTY_STRING);
-  const [addressFormatError, setAddressFormatError] = useState(false);
+  const recipientValidation = useArrrAddressValidation(
+    arrrRecipient,
+    openArrrSend
+  );
+  const addressFormatError =
+    recipientValidation.status === 'invalid' ||
+    recipientValidation.status === 'unavailable';
   const [loadingRefreshArrr, setLoadingRefreshArrr] = useState(false);
   const [openTxArrrSubmit, setOpenTxArrrSubmit] = useState(false);
   const [openSendArrrSuccess, setOpenSendArrrSuccess] = useState(false);
   const [openSendArrrError, setOpenSendArrrError] = useState(false);
+  const [sendArrrError, setSendArrrError] = useState(EMPTY_STRING);
   const [openArrrAddressBook, setOpenArrrAddressBook] = useState(false);
   const [receivePanelOpen, setReceivePanelOpen] = useState(false);
-  const [_retry, setRetry] = useState(false);
 
   // Safely-spendable max: integer-satoshi math plus a small safety buffer so
   // the prefilled amount never lands on/above the host's spendable cutoff.
   const maxSendableArrrCoin = () =>
     calculateMaxSendable(
-      walletBalanceArrr,
+      walletBalanceArrr ?? 0,
       ARRR_FEE,
       SEND_MAX_SAFETY_BUFFER_SATS
     );
+  const {
+    amount: arrrAmount,
+    isMaxSelected: isArrrMax,
+    setAmount: setArrrAmount,
+    sendMax: handleSendMaxArrr,
+  } = useSendAmount(maxSendableArrrCoin());
 
   const arrrSendLabelSx = {
     color: 'rgba(228,238,248,0.9)',
@@ -275,7 +287,6 @@ export default function PirateWallet() {
     setArrrAmount(0);
     setOpenArrrAddressBook(false);
     setOpenArrrSend(true);
-    setAddressFormatError(false);
     setOpenSendArrrError(false);
   };
 
@@ -285,14 +296,13 @@ export default function PirateWallet() {
     setArrrRecipientDisplayName(EMPTY_STRING);
     setArrrMemo(EMPTY_STRING);
     setOpenArrrSend(true);
-    setAddressFormatError(false);
     setOpenSendArrrError(false);
   };
 
   const disableCanSendArrr = () =>
     arrrAmount <= 0 ||
     arrrRecipient === EMPTY_STRING ||
-    addressFormatError ||
+    recipientValidation.status !== 'valid' ||
     arrrAmount > maxSendableArrrCoin();
 
   const handleRecipientChange = (
@@ -301,12 +311,6 @@ export default function PirateWallet() {
     const value = e.target.value.trim();
     setArrrRecipient(value);
     setArrrRecipientDisplayName(EMPTY_STRING);
-
-    if (validateArrrAddress(value) || value === EMPTY_STRING) {
-      setAddressFormatError(false);
-    } else {
-      setAddressFormatError(true);
-    }
   };
 
   const handleCloseArrrSend = () => {
@@ -315,14 +319,12 @@ export default function PirateWallet() {
     setArrrRecipientDisplayName(EMPTY_STRING);
     setArrrMemo(EMPTY_STRING);
     setOpenArrrSend(false);
-    setAddressFormatError(false);
     setOpenSendArrrError(false);
   };
 
   const handleClearArrrRecipient = () => {
     setArrrRecipient(EMPTY_STRING);
     setArrrRecipientDisplayName(EMPTY_STRING);
-    setAddressFormatError(false);
     setOpenSendArrrError(false);
   };
 
@@ -344,14 +346,6 @@ export default function PirateWallet() {
   ) => {
     setRowsPerPage(parseInt(event.target.value, 10));
     setPage(0);
-  };
-
-  const handleSendMaxArrr = () => {
-    if (maxSendableArrrCoin() <= 0) {
-      setArrrAmount(0);
-    } else {
-      setArrrAmount(maxSendableArrrCoin());
-    }
   };
 
   const handleCloseSendArrrSuccess = (
@@ -377,12 +371,37 @@ export default function PirateWallet() {
   const sendArrrRequest = async () => {
     // Conservative revalidation: never submit more than the safely-spendable
     // max, even if state changed (e.g. balance refresh) after input.
-    if (arrrAmount <= 0 || arrrAmount > maxSendableArrrCoin()) {
+    setSendArrrError(EMPTY_STRING);
+    if (!Number.isFinite(arrrAmount) || arrrAmount <= 0) {
+      setSendArrrError(t('core:message.error.amount_positive'));
+      setOpenSendArrrError(true);
+      return;
+    }
+    if (arrrAmount > maxSendableArrrCoin()) {
+      setSendArrrError(
+        t('core:message.error.amount_exceeds_balance', {
+          maxAmount: maxSendableArrrCoin(),
+        })
+      );
+      setOpenSendArrrError(true);
+      return;
+    }
+    if (recipientValidation.status !== 'valid') {
+      setSendArrrError(t('core:send.arrr_validation_unavailable'));
       setOpenSendArrrError(true);
       return;
     }
     setOpenTxArrrSubmit(true);
     try {
+      // Recheck through the selected Core immediately before handing off the
+      // payment. No wallet secrets are needed for address validation.
+      let recipientValid: boolean;
+      try {
+        recipientValid = await validateArrrAddress(arrrRecipient);
+      } catch {
+        throw new Error(t('core:send.arrr_validation_unavailable'));
+      }
+      if (!recipientValid) throw new Error(t('core:send.arrr_address_invalid'));
       const sendRequest = await qortalRequest({
         action: 'SEND_COIN',
         coin: Coin.ARRR,
@@ -390,213 +409,25 @@ export default function PirateWallet() {
         amount: arrrAmount,
         memo: arrrMemo,
       });
-      if (!sendRequest?.error) {
-        setArrrAmount(0);
-        setArrrRecipient(EMPTY_STRING);
-        setArrrRecipientDisplayName(EMPTY_STRING);
-        setArrrMemo(EMPTY_STRING);
-        setOpenTxArrrSubmit(false);
-        setOpenSendArrrSuccess(true);
-        setIsLoadingWalletBalanceArrr(true);
-        await timeoutDelay(TIME_SECONDS_3);
-        getWalletBalanceArrr();
-      }
-    } catch (error) {
+      if (sendRequest?.error) throw sendRequest;
+      if (sendRequest == null) throw new Error(t('core:send.arrr_send_failed'));
       setArrrAmount(0);
       setArrrRecipient(EMPTY_STRING);
       setArrrRecipientDisplayName(EMPTY_STRING);
       setArrrMemo(EMPTY_STRING);
       setOpenTxArrrSubmit(false);
+      setOpenSendArrrSuccess(true);
+      void getWalletBalanceArrr(TIME_SECONDS_3);
+    } catch (error) {
+      const message = walletErrorMessage(
+        error,
+        t('core:send.arrr_send_failed')
+      );
+      setSendArrrError(message);
       setOpenSendArrrError(true);
-      setIsLoadingWalletBalanceArrr(true);
-      await timeoutDelay(TIME_SECONDS_3);
-      getWalletBalanceArrr();
-      console.error('ERROR SENDING ARRR', error);
-    }
-  };
-
-  const getWalletInfoArrr = async () => {
-    setIsLoadingWalletInfoArrr(true);
-    try {
-      const response = await qortalRequest({
-        action: 'GET_USER_WALLET',
-        coin: Coin.ARRR,
-      });
-      if (!response?.error) {
-        setWalletInfoArrr(response);
-      }
-    } catch (error) {
-      setWalletInfoArrr({});
-      console.error('ERROR GET ARRR WALLET INFO', error);
+      console.error('ERROR SENDING ARRR', message);
     } finally {
-      setIsLoadingWalletInfoArrr(false);
-    }
-  };
-
-  const getWalletBalanceArrr = async () => {
-    try {
-      setIsLoadingWalletBalanceArrr(true);
-
-      const response = await qortalRequestWithTimeout(
-        {
-          action: 'GET_WALLET_BALANCE',
-          coin: Coin.ARRR,
-        },
-        TIME_MINUTES_2
-      );
-      if (!response?.error) {
-        setWalletBalanceArrr(response);
-      }
-    } catch (error: any) {
-      setWalletBalanceArrr(null);
-      console.error('ERROR GET ARRR BALANCE', error);
-    } finally {
-      setIsLoadingWalletBalanceArrr(false);
-    }
-  };
-
-  const getUpdatedWalletBalance = () => {
-    const intervalGetWalletBalanceArrr = setInterval(() => {
-      getWalletBalanceArrr();
-    }, TIME_MINUTES_3);
-    getWalletBalanceArrr();
-    return () => {
-      clearInterval(intervalGetWalletBalanceArrr);
-    };
-  };
-
-  const getLightwalletServersArrr = async () => {
-    try {
-      const response = await qortalRequest({
-        action: 'GET_CROSSCHAIN_SERVER_INFO',
-        coin: Coin.ARRR,
-      });
-      if (!response?.error) {
-        setAllLightwalletServersArrr(response);
-        let currentArrrServer = response.filter(function (item: {
-          isCurrent: boolean;
-        }) {
-          return item.isCurrent == true;
-        });
-        setCurrentLightwalletServerArrr(currentArrrServer);
-      }
-    } catch (error) {
-      setAllLightwalletServersArrr({});
-      console.error('ERROR GET ARRR SERVERS INFO', error);
-    }
-  };
-
-  const getTransactionsArrr = async () => {
-    try {
-      setIsLoadingArrrTransactions(true);
-      const response = await qortalRequestWithTimeout(
-        {
-          action: 'GET_USER_WALLET_TRANSACTIONS',
-          coin: Coin.ARRR,
-        },
-        TIME_MINUTES_5
-      );
-      if (!response?.error) {
-        const compareFn = (
-          a: { timestamp: number },
-          b: { timestamp: number }
-        ) => {
-          return b.timestamp - a.timestamp;
-        };
-        const sortedArrrTransactions = response.sort(compareFn);
-        setTransactionsArrr(sortedArrrTransactions);
-        setIsLoadingArrrTransactions(false);
-      }
-    } catch (error) {
-      setIsLoadingArrrTransactions(false);
-      setTransactionsArrr([]);
-      console.error('ERROR GET ARRR TRANSACTIONS', error);
-    }
-  };
-
-  const getArrrSyncStatus = async () => {
-    try {
-      let counter = 0;
-      let counter2 = 0;
-      while (!isSynced && counter < 36 && counter2 < 60) {
-        const response = await qortalRequest({
-          action: 'GET_ARRR_SYNC_STATUS',
-        });
-        if (!response?.error) {
-          if (
-            response.indexOf('<') > -1 ||
-            response !== 'Synchronized' ||
-            response === 'Not initialized yet'
-          ) {
-            if (response.indexOf('<') > -1) {
-              setSyncStatus(
-                t('core:message.error.pirate_chain_no_server', {
-                  postProcess: 'capitalizeAll',
-                })
-              );
-              setChangeServer(false);
-              setIsSynced(false);
-              counter = 37;
-            } else if (response === 'Not initialized yet') {
-              setChangeServer(false);
-              setSyncStatus(
-                t('core:message.generic.not_initialized_yet', {
-                  postProcess: 'capitalizeAll',
-                })
-              );
-              setIsSynced(false);
-              counter += 1;
-              await new Promise((resolve) =>
-                setTimeout(resolve, TIME_SECONDS_5)
-              );
-            } else if (response === 'Initializing wallet...') {
-              setChangeServer(false);
-              setSyncStatus(
-                t('core:message.generic.initializing_wallet', {
-                  postProcess: 'capitalizeAll',
-                })
-              );
-              setIsSynced(false);
-              counter2 += 1;
-              await new Promise((resolve) =>
-                setTimeout(resolve, TIME_SECONDS_5)
-              );
-            } else {
-              setChangeServer(false);
-              setSyncStatus(response);
-              setIsSynced(false);
-              await new Promise((resolve) =>
-                setTimeout(resolve, TIME_SECONDS_5)
-              );
-            }
-          } else {
-            setIsSynced(true);
-            setSyncStatus(EMPTY_STRING);
-            setChangeServer(false);
-            getWalletInfoArrr();
-            await new Promise((resolve) => setTimeout(resolve, TIME_SECONDS_3));
-            getUpdatedWalletBalance();
-            await new Promise((resolve) => setTimeout(resolve, TIME_SECONDS_3));
-            getLightwalletServersArrr();
-            await new Promise((resolve) => setTimeout(resolve, TIME_SECONDS_3));
-            getTransactionsArrr();
-            return;
-          }
-        }
-      }
-      setIsSynced(false);
-      setSyncStatus(
-        t('core:message.error.pirate_chain_no_server', {
-          postProcess: 'capitalizeAll',
-        })
-      );
-      setChangeServer(true);
-      return;
-    } catch (error) {
-      setSyncStatus(String(error));
-      setIsSynced(false);
-      setRetry(true);
-      console.error('ERROR GET ARRR SYNC STATUS', error);
+      setOpenTxArrrSubmit(false);
     }
   };
 
@@ -605,20 +436,11 @@ export default function PirateWallet() {
     setOpenArrrServerChange(true);
   };
 
-  const handleRetry = async () => {
-    setRetry(false);
-    await getArrrSyncStatus();
-  };
-
   const handleLoadingRefreshArrr = async () => {
     setLoadingRefreshArrr(true);
     await getTransactionsArrr();
     setLoadingRefreshArrr(false);
   };
-
-  useEffect(() => {
-    getArrrSyncStatus();
-  }, []);
 
   if (isUsingGateway) {
     return (
@@ -645,9 +467,7 @@ export default function PirateWallet() {
       });
       if (!setServer?.error) {
         setOpenArrrLightwallet(false);
-        await getLightwalletServersArrr();
-        await getWalletBalanceArrr();
-        await getTransactionsArrr();
+        handleRetry();
       }
     } catch (error) {
       await getLightwalletServersArrr();
@@ -671,13 +491,11 @@ export default function PirateWallet() {
       });
       if (!setServer?.error) {
         setOpenArrrServerChange(false);
-        await getLightwalletServersArrr();
-        await getArrrSyncStatus();
+        handleRetry();
       }
     } catch (error) {
       setOpenArrrServerChange(false);
-      await getLightwalletServersArrr();
-      await getArrrSyncStatus();
+      handleRetry();
       console.error('ERROR GET ARRR SERVERS INFO', error);
     }
   };
@@ -709,7 +527,7 @@ export default function PirateWallet() {
         memo: t('core:memo', {
           postProcess: 'capitalizeFirstChar',
         }),
-        noTransactions: 'No transactions.',
+        noTransactions: t('core:wallet.no_transactions'),
         receiver: t('core:receiver', {
           postProcess: 'capitalizeFirstChar',
         }),
@@ -904,33 +722,32 @@ export default function PirateWallet() {
             })}
           </Alert>
         </Snackbar>
-        <Snackbar
-          open={openSendArrrError}
-          autoHideDuration={TIME_SECONDS_4}
-          onClose={handleCloseSendArrrError}
-        >
+        <Snackbar open={openSendArrrError} onClose={handleCloseSendArrrError}>
           <Alert
             onClose={handleCloseSendArrrError}
             severity="error"
             variant="filled"
-            sx={{ width: '100%' }}
+            sx={{ width: '100%', userSelect: 'text' }}
           >
-            {t('core:message.error.something_went_wrong', {
-              postProcess: 'capitalizeAll',
-            })}
+            {sendArrrError || t('core:send.arrr_send_failed')}
           </Alert>
         </Snackbar>
         <ExternalSendForm
           addressError={addressFormatError}
+          addressValidationPending={recipientValidation.status === 'pending'}
           addressHelperText={
-            t('core:message.generic.pirate_chain_address', {
-              postProcess: 'capitalizeFirstChar',
-            })
+            recipientValidation.status === 'unavailable'
+              ? t('core:send.arrr_validation_unavailable')
+              : recipientValidation.status === 'pending'
+                ? t('core:send.arrr_validating')
+                : t('core:send.arrr_address_invalid')
           }
           addressInputId="arrr-address"
           afterRecipientContent={
             <Box sx={{ display: 'grid', gap: 0.85 }}>
-              <Typography sx={arrrSendLabelSx}>{t('core:send.memo')}</Typography>
+              <Typography sx={arrrSendLabelSx}>
+                {t('core:send.memo')}
+              </Typography>
               <TextField
                 id="arrr-memo"
                 value={arrrMemo}
@@ -994,6 +811,14 @@ export default function PirateWallet() {
             </Tooltip>
           }
           isBalanceLoading={isLoadingWalletBalanceArrr}
+          maxSelected={isArrrMax}
+          sendMaxDisabled={
+            !isSynced ||
+            isLoadingWalletBalanceArrr ||
+            maxSendableArrrCoin() <= 0 ||
+            openTxArrrSubmit
+          }
+          isSubmitting={openTxArrrSubmit}
           maxSendable={maxSendableArrrCoin()}
           onAmountChange={setArrrAmount}
           onClearRecipient={handleClearArrrRecipient}
@@ -1004,10 +829,6 @@ export default function PirateWallet() {
           onSendMax={handleSendMaxArrr}
           recipient={arrrRecipient}
           recipientDisplayName={arrrRecipientDisplayName}
-          recipientInputProps={{
-            maxLength: 78,
-            minLength: 78,
-          }}
           recipientSubtitle={t('core:address_book_ui.symbol_contact', {
             symbol: 'ARRR',
           })}
@@ -1102,11 +923,13 @@ export default function PirateWallet() {
           <WalletCard sx={{ overflow: 'hidden', width: '100%' }}>
             <Box sx={{ display: 'grid', gap: 1.5, p: { xs: 2, md: 2.25 } }}>
               <Typography sx={{ fontWeight: 600 }}>
-                Lightwallet server
+                {t('core:message.generic.lightwallet_server', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
               </Typography>
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                  Current server
+                  {t('core:wallet.current_server')}
                 </Typography>
                 <Typography
                   sx={{
@@ -1133,11 +956,15 @@ export default function PirateWallet() {
                 onClick={handleOpenArrrServerChange}
                 variant="outlined"
               >
-                Change server
+                {t('core:action.change_server', {
+                  postProcess: 'capitalizeFirstChar',
+                })}
               </Button>
-              {!isSynced && !isLoadingWalletBalanceArrr && (
+              {!isSynced && (
                 <Button fullWidth onClick={handleRetry} variant="contained">
-                  Retry
+                  {t('core:action.retry', {
+                    postProcess: 'capitalizeFirstChar',
+                  })}
                 </Button>
               )}
             </Box>
@@ -1151,7 +978,15 @@ export default function PirateWallet() {
             {isLoadingArrrTransactions || loadingRefreshArrr ? (
               ArrrTableLoader()
             ) : (
-              <Box sx={{ width: '100%' }}>{ArrrTransactionsTable()}</Box>
+              <Box sx={{ width: '100%' }}>
+                {historyUnavailable && (
+                  <Alert severity="warning">
+                    {t('core:wallet.history_unavailable')}
+                  </Alert>
+                )}
+                {(!historyUnavailable || transactionsArrr.length > 0) &&
+                  ArrrTransactionsTable()}
+              </Box>
             )}
           </WalletTransactionsCard>
         }
